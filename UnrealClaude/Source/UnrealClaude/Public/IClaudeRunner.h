@@ -58,6 +58,9 @@ struct UNREALCLAUDE_API FClaudeStreamEvent
 	/** Session ID (for SessionInit/Result events) */
 	FString SessionId;
 
+	/** Resolved model name reported by the CLI (for SessionInit events) */
+	FString Model;
+
 	/** Stop reason from the API (e.g., "end_turn", "refusal", "tool_use") */
 	FString StopReason;
 
@@ -102,6 +105,12 @@ struct UNREALCLAUDE_API FClaudeRequestConfig
 
 	/** Skip permission prompts (--dangerously-skip-permissions) */
 	bool bSkipPermissions = true;
+
+	/** Model alias or full model name passed to --model (empty = CLI default) */
+	FString Model;
+
+	/** Effort level passed to --effort: low, medium, high, xhigh, max (empty = CLI default) */
+	FString Effort;
 
 	/** Timeout in seconds (0 = no timeout) */
 	float TimeoutSeconds = 300.0f;

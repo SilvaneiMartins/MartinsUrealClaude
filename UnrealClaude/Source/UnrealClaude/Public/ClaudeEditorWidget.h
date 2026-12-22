@@ -114,6 +114,15 @@ private:
 	TSharedRef<SWidget> BuildChatArea();
 	TSharedRef<SWidget> BuildInputArea();
 	TSharedRef<SWidget> BuildStatusBar();
+	TSharedRef<SWidget> BuildAuthBanner();
+	TSharedRef<SWidget> BuildSuggestions();
+
+	/** Load / save model + effort choice (per user, per project) */
+	void LoadPreferences();
+	void SavePreferences() const;
+
+	/** Display name of the model for the status bar */
+	FString GetModelDisplayName() const;
 	
 	/** Add a message to the chat display */
 	void AddMessage(const FString& Message, bool bIsUser);
@@ -243,6 +252,24 @@ private:
 
 	/** Selection mode for Claude responses (true = plain text for copying) */
 	bool bSelectionMode = false;
+
+	/** Model passed to --model (empty = CLI default) */
+	FString SelectedModel;
+
+	/** Effort passed to --effort (empty = CLI default) */
+	FString SelectedEffort;
+
+	/** Resolved model name reported by the CLI for the latest request */
+	FString ActiveModelName;
+
+	/** Role label of the streaming bubble (updated with the model name once known) */
+	TSharedPtr<STextBlock> StreamingRoleLabel;
+
+	/** Set when the user cancels; the cancelled request's late callbacks are ignored */
+	bool bCancelPending = false;
+
+	/** True once the user has sent a message in this conversation (hides the suggestions) */
+	bool bHasUserMessages = false;
 
 	/** Handle streaming progress from Claude (legacy, still used for accumulation) */
 	void OnClaudeProgress(const FString& PartialOutput);

@@ -334,6 +334,44 @@ FString FClaudeCodeRunner::BuildCommandLine(const FClaudeRequestConfig& Config)
 		CommandLine += TEXT("--dangerously-skip-permissions ");
 	}
 
+	// Model / effort selection. Values end up on the command line, so only accept
+	// the characters real model ids and aliases use (e.g. "opus", "claude-opus-5-5", "opus[1m]").
+	auto IsSafeCliToken = [](const FString& Value)
+	{
+		for (TCHAR Ch : Value)
+		{
+			if (!FChar::IsAlnum(Ch) && Ch != TEXT('-') && Ch != TEXT('_') && Ch != TEXT('.') && Ch != TEXT('[') && Ch != TEXT(']'))
+			{
+				return false;
+			}
+		}
+		return true;
+	};
+
+	if (!Config.Model.IsEmpty())
+	{
+		if (IsSafeCliToken(Config.Model))
+		{
+			CommandLine += FString::Printf(TEXT("--model %s "), *Config.Model);
+		}
+		else
+		{
+			UE_LOG(LogUnrealClaude, Warning, TEXT("Ignoring invalid model name: %s"), *Config.Model);
+		}
+	}
+
+	if (!Config.Effort.IsEmpty())
+	{
+		if (IsSafeCliToken(Config.Effort))
+		{
+			CommandLine += FString::Printf(TEXT("--effort %s "), *Config.Effort);
+		}
+		else
+		{
+			UE_LOG(LogUnrealClaude, Warning, TEXT("Ignoring invalid effort level: %s"), *Config.Effort);
+		}
+	}
+
 	// Always use stream-json for structured NDJSON output
 	// This enables real-time parsing of text, tool_use, and tool_result events
 	CommandLine += TEXT("--output-format stream-json ");
@@ -700,14 +738,17 @@ void FClaudeCodeRunner::ParseAndEmitNdjsonLine(const FString& JsonLine)
 		JsonObj->TryGetStringField(TEXT("subtype"), Subtype);
 		FString SessionId;
 		JsonObj->TryGetStringField(TEXT("session_id"), SessionId);
+		FString Model;
+		JsonObj->TryGetStringField(TEXT("model"), Model);
 
-		UE_LOG(LogUnrealClaude, Log, TEXT("NDJSON System: subtype=%s, session_id=%s"), *Subtype, *SessionId);
+		UE_LOG(LogUnrealClaude, Log, TEXT("NDJSON System: subtype=%s, session_id=%s, model=%s"), *Subtype, *SessionId, *Model);
 
 		if (CurrentConfig.OnStreamEvent.IsBound())
 		{
 			FClaudeStreamEvent Event;
 			Event.Type = EClaudeStreamEventType::SessionInit;
 			Event.SessionId = SessionId;
+			Event.Model = Model;
 			Event.RawJson = JsonLine;
 			FOnClaudeStreamEvent EventDelegate = CurrentConfig.OnStreamEvent;
 			AsyncTask(ENamedThreads::GameThread, [EventDelegate, Event]()

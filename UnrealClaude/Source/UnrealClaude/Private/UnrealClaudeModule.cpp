@@ -20,6 +20,7 @@
 #include "WorkspaceMenuStructureModule.h"
 #include "Framework/Application/SlateApplication.h"
 #include "HttpServerModule.h"
+#include "Misc/ConfigCacheIni.h"
 
 DEFINE_LOG_CATEGORY(LogUnrealClaude);
 
@@ -81,6 +82,9 @@ void FUnrealClaudeModule::StartupModule()
 							FClaudePromptOptions Options;
 							Options.bIncludeEngineContext = true;
 							Options.bIncludeProjectContext = true;
+							// Same model / effort the user picked in the chat panel
+							GConfig->GetString(TEXT("UnrealClaude.Chat"), TEXT("Model"), Options.Model, GEditorPerProjectIni);
+							GConfig->GetString(TEXT("UnrealClaude.Chat"), TEXT("Effort"), Options.Effort, GEditorPerProjectIni);
 							FClaudeCodeSubsystem::Get().SendPrompt(
 								Prompt,
 								FOnClaudeResponse::CreateLambda([](const FString& Response, bool bSuccess)

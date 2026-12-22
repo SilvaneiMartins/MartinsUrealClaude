@@ -61,9 +61,18 @@ public:
 	/** Set focus to the input text box (for IME support) */
 	void SetFocusToInputBox();
 
+	/** Remember a sent prompt so it can be recalled with the Up/Down arrows */
+	void AddToHistory(const FString& Prompt);
+
 private:
 	/** Handle text change */
 	void HandleTextChanged(const FText& NewText);
+
+	/** Up/Down history navigation and Escape-to-cancel */
+	FReply HandleInputKeyDown(const FGeometry& MyGeometry, const FKeyEvent& KeyEvent);
+
+	/** Move through prompt history (-1 = older, +1 = newer) */
+	void NavigateHistory(int32 Direction);
 
 	/** Handle text committed */
 	void HandleTextCommitted(const FText& NewText, ETextCommit::Type CommitType);
@@ -101,6 +110,18 @@ private:
 
 	/** Timestamp of last text change (used to detect IME composition confirmation) */
 	double LastTextChangeTime = 0.0;
+
+	/** Previously sent prompts, oldest first */
+	TArray<FString> PromptHistory;
+
+	/** Entry currently shown from PromptHistory, INDEX_NONE while editing a fresh draft */
+	int32 HistoryIndex = INDEX_NONE;
+
+	/** Draft that was in the box before history navigation started */
+	FString HistoryDraft;
+
+	/** True while SetText is applying a history entry (so it doesn't reset navigation) */
+	bool bApplyingHistory = false;
 
 	TAttribute<bool> bIsWaiting;
 	FOnInputAction OnSend;

@@ -88,7 +88,7 @@ IClaudeRunner* FClaudeCodeSubsystem::GetRunner() const
 	return Runner.Get();
 }
 
-void FClaudeCodeSubsystem::SendPrompt(
+bool FClaudeCodeSubsystem::SendPrompt(
 	const FString& Prompt,
 	FOnClaudeResponse OnComplete,
 	const FClaudePromptOptions& Options)
@@ -101,6 +101,8 @@ void FClaudeCodeSubsystem::SendPrompt(
 	Config.AllowedTools = { TEXT("Read"), TEXT("Write"), TEXT("Edit"), TEXT("Grep"), TEXT("Glob"), TEXT("Bash") };
 
 	Config.AttachedImagePaths = Options.AttachedImagePaths;
+	Config.Model = Options.Model;
+	Config.Effort = Options.Effort;
 
 	// Prompt caching order: static blocks first (highest TTL hit rate), dynamic last.
 	// 1. CachedEngineSystemPrompt — fully static, compiles to a constant string
@@ -136,7 +138,7 @@ void FClaudeCodeSubsystem::SendPrompt(
 		OnComplete.ExecuteIfBound(Response, bSuccess);
 	});
 
-	Runner->ExecuteAsync(Config, WrappedComplete, Options.OnProgress);
+	return Runner->ExecuteAsync(Config, WrappedComplete, Options.OnProgress);
 }
 
 void FClaudeCodeSubsystem::SendPrompt(

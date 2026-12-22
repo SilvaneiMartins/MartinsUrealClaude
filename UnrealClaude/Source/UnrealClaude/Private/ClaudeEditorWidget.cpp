@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "ClaudeEditorWidget.h"
+#include "ClaudeAuthManager.h"
 #include "ClaudeCodeRunner.h"
 #include "ClaudeSubsystem.h"
 #include "UnrealClaudeModule.h"
@@ -18,6 +19,8 @@
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SSeparator.h"
 #include "Widgets/Layout/SSpacer.h"
+#include "Widgets/Layout/SWrapBox.h"
+#include "Misc/ConfigCacheIni.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/Text/SMultiLineEditableText.h"
 #include "Widgets/Input/SMultiLineEditableTextBox.h"
@@ -138,7 +141,7 @@ void SChatMessage::Construct(const FArguments& InArgs)
 		? FLinearColor(0.4f, 0.6f, 1.0f)   // Light blue
 		: FLinearColor(0.9f, 0.6f, 0.3f);  // Warm orange
 
-	FString RoleLabel = bIsUser ? TEXT("> You") : TEXT("Claude");
+	FString RoleLabel = bIsUser ? TEXT("Você") : TEXT("Claude");
 
 	// Claude messages render through SMarkdownWidget; user messages stay plain text
 	TSharedPtr<SWidget> ContentWidget;
@@ -234,11 +237,11 @@ void SCopyButton::Construct(const FArguments& InArgs)
 		SNew(SButton)
 		.ButtonStyle(FAppStyle::Get(), "SimpleButton")
 		.ContentPadding(FMargin(4.0f, 1.0f))
-		.ToolTipText(LOCTEXT("CopyMessageTooltip", "Copy this message to the clipboard"))
+		.ToolTipText(LOCTEXT("CopyMessageTooltip", "Copiar esta mensagem para a área de transferência"))
 		.OnClicked(this, &SCopyButton::OnCopyClicked)
 		[
 			SAssignNew(Label, STextBlock)
-			.Text(LOCTEXT("CopyMessage", "Copy"))
+			.Text(LOCTEXT("CopyMessage", "Copiar"))
 			.TextStyle(FAppStyle::Get(), "SmallText")
 			.ColorAndOpacity(FSlateColor(FLinearColor(0.6f, 0.6f, 0.65f)))
 		]
@@ -252,7 +255,7 @@ FReply SCopyButton::OnCopyClicked()
 
 	if (Label.IsValid())
 	{
-		Label->SetText(LOCTEXT("CopiedMessage", "Copied!"));
+		Label->SetText(LOCTEXT("CopiedMessage", "Copiado!"));
 	}
 
 	// Show the "Copied!" feedback for a short window. Re-clicking extends the deadline
@@ -276,7 +279,7 @@ EActiveTimerReturnType SCopyButton::TickFeedback(double InCurrentTime, float InD
 
 	if (Label.IsValid())
 	{
-		Label->SetText(LOCTEXT("CopyMessage", "Copy"));
+		Label->SetText(LOCTEXT("CopyMessage", "Copiar"));
 	}
 	bShowingFeedback = false;
 	return EActiveTimerReturnType::Stop;
@@ -288,6 +291,8 @@ EActiveTimerReturnType SCopyButton::TickFeedback(double InCurrentTime, float InD
 
 void SClaudeEditorWidget::Construct(const FArguments& InArgs)
 {
+	LoadPreferences();
+
 	ChildSlot
 	[
 		SNew(SVerticalBox)
@@ -305,6 +310,12 @@ void SClaudeEditorWidget::Construct(const FArguments& InArgs)
 		]
 
 		+ SVerticalBox::Slot()
+		.AutoHeight()
+		[
+			BuildAuthBanner()
+		]
+
+		+ SVerticalBox::Slot()
 		.FillHeight(1.0f)
 		[
 			BuildChatArea()
@@ -314,6 +325,13 @@ void SClaudeEditorWidget::Construct(const FArguments& InArgs)
 		.AutoHeight()
 		[
 			SNew(SSeparator)
+		]
+
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.Padding(8.0f, 6.0f, 8.0f, 0.0f)
+		[
+			BuildSuggestions()
 		]
 
 		+ SVerticalBox::Slot()
@@ -332,17 +350,162 @@ void SClaudeEditorWidget::Construct(const FArguments& InArgs)
 
 	if (!IsClaudeAvailable())
 	{
-		AddMessage(TEXT("⚠️ Claude CLI not found.\n\nPlease install Claude Code:\n  npm install -g @anthropic-ai/claude-code\n\nThen authenticate:\n  claude auth login"), false);
+		AddMessage(TEXT("⚠️ Claude CLI não encontrada.\n\nInstale o Claude Code:\n  npm install -g @anthropic-ai/claude-code\n\nDepois reabra este painel e use o botão **Entrar** no topo."), false);
 	}
 	else
 	{
-		FString WelcomeMessage = TEXT("👋 Welcome to Unreal Claude!\n\nI'm ready to help with your Unreal Engine project. Ask me about:\n• C++ code patterns and best practices\n• Blueprint integration\n• Engine systems (Nanite, Lumen, GAS, etc.)\n• Debugging and optimization\n\n");
+		FString WelcomeMessage = TEXT("👋 Bem-vindo ao Unreal Claude!\n\nPosso ajudar no seu projeto Unreal Engine com:\n• Código C++ e boas práticas\n• Blueprints e Animation Blueprints\n• Sistemas da engine (Nanite, Lumen, GAS, etc.)\n• Depuração e otimização\n\n");
 
 		WelcomeMessage += GenerateMCPStatusMessage();
 
-		WelcomeMessage += TEXT("\nType your question below and press Enter or click Send.");
+		WelcomeMessage += TEXT("\nEscolha o modelo no topo, escreva sua pergunta abaixo e pressione Enter.");
 		AddMessage(WelcomeMessage, false);
 	}
+}
+
+void SClaudeEditorWidget::LoadPreferences()
+{
+	// Per-user, per-project (Saved/Config/.../EditorPerProjectUserSettings.ini), so the choice isn't committed to source control
+	if (GConfig)
+	{
+		GConfig->GetString(TEXT("UnrealClaude.Chat"), TEXT("Model"), SelectedModel, GEditorPerProjectIni);
+		GConfig->GetString(TEXT("UnrealClaude.Chat"), TEXT("Effort"), SelectedEffort, GEditorPerProjectIni);
+	}
+}
+
+void SClaudeEditorWidget::SavePreferences() const
+{
+	if (GConfig)
+	{
+		GConfig->SetString(TEXT("UnrealClaude.Chat"), TEXT("Model"), *SelectedModel, GEditorPerProjectIni);
+		GConfig->SetString(TEXT("UnrealClaude.Chat"), TEXT("Effort"), *SelectedEffort, GEditorPerProjectIni);
+		GConfig->Flush(false, GEditorPerProjectIni);
+	}
+}
+
+FString SClaudeEditorWidget::GetModelDisplayName() const
+{
+	if (!ActiveModelName.IsEmpty())
+	{
+		return ActiveModelName;
+	}
+	return SClaudeToolbar::GetChoiceLabel(SClaudeToolbar::GetModelChoices(), SelectedModel).ToString();
+}
+
+TSharedRef<SWidget> SClaudeEditorWidget::BuildAuthBanner()
+{
+	return SNew(SBorder)
+		.BorderImage(FAppStyle::GetBrush("WhiteBrush"))
+		.BorderBackgroundColor(FLinearColor(0.28f, 0.16f, 0.04f, 1.0f))
+		.Padding(FMargin(10.0f, 8.0f))
+		.Visibility_Lambda([]()
+		{
+			const FClaudeAuthStatus& Status = FClaudeAuthManager::Get().GetStatus();
+			return (FClaudeCodeRunner::IsClaudeAvailable() && Status.bChecked && !Status.bLoggedIn)
+				? EVisibility::Visible : EVisibility::Collapsed;
+		})
+		[
+			SNew(SHorizontalBox)
+
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.0f)
+			.VAlign(VAlign_Center)
+			[
+				SNew(STextBlock)
+				.AutoWrapText(true)
+				.ColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.85f, 0.6f)))
+				.Text_Lambda([]()
+				{
+					return FClaudeAuthManager::Get().IsWaitingForLogin()
+						? LOCTEXT("AuthBannerWaiting", "Conclua o login no terminal/navegador que foi aberto. O status é verificado automaticamente.")
+						: LOCTEXT("AuthBannerText", "Você não está autenticado no Claude Code. Entre para começar a conversar.");
+				})
+			]
+
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(8.0f, 0.0f, 0.0f, 0.0f)
+			[
+				SNew(SButton)
+				.ButtonStyle(FAppStyle::Get(), "PrimaryButton")
+				.Text(LOCTEXT("BannerLoginClaude", "Entrar com conta Claude"))
+				.ToolTipText(LOCTEXT("BannerLoginClaudeTip", "Assinatura Claude Pro/Max (abre o navegador)"))
+				.OnClicked_Lambda([]() { FClaudeAuthManager::Get().LaunchLogin(false); return FReply::Handled(); })
+			]
+
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(4.0f, 0.0f, 0.0f, 0.0f)
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("BannerLoginConsole", "Usar Console (API)"))
+				.ToolTipText(LOCTEXT("BannerLoginConsoleTip", "Conta do Anthropic Console, cobrança por uso de API"))
+				.OnClicked_Lambda([]() { FClaudeAuthManager::Get().LaunchLogin(true); return FReply::Handled(); })
+			]
+
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(4.0f, 0.0f, 0.0f, 0.0f)
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("BannerRecheck", "Verificar"))
+				.ToolTipText(LOCTEXT("BannerRecheckTip", "Já entrou por outro terminal? Verificar novamente"))
+				.IsEnabled_Lambda([]() { return !FClaudeAuthManager::Get().IsChecking(); })
+				.OnClicked_Lambda([]() { FClaudeAuthManager::Get().RefreshStatus(); return FReply::Handled(); })
+			]
+		];
+}
+
+TSharedRef<SWidget> SClaudeEditorWidget::BuildSuggestions()
+{
+	static const TArray<FText> Suggestions = {
+		LOCTEXT("Suggestion1", "Liste os atores do nível atual"),
+		LOCTEXT("Suggestion2", "Explique o Blueprint que estou editando"),
+		LOCTEXT("Suggestion3", "Capture o viewport e analise a cena"),
+		LOCTEXT("Suggestion4", "Crie um ator C++ com um StaticMeshComponent"),
+		LOCTEXT("Suggestion5", "Configure Enhanced Input para pular e correr"),
+	};
+
+	TSharedRef<SWrapBox> WrapBox = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(4.0f, 4.0f));
+	for (const FText& Suggestion : Suggestions)
+	{
+		WrapBox->AddSlot()
+		[
+			SNew(SButton)
+			.ButtonStyle(FAppStyle::Get(), "SimpleButton")
+			.ContentPadding(FMargin(8.0f, 3.0f))
+			.ToolTipText(LOCTEXT("SuggestionTip", "Preencher a caixa de mensagem com esta sugestão"))
+			.OnClicked_Lambda([this, Suggestion]()
+			{
+				if (InputArea.IsValid())
+				{
+					InputArea->SetText(Suggestion.ToString());
+					CurrentInputText = Suggestion.ToString();
+					InputArea->SetFocusToInputBox();
+				}
+				return FReply::Handled();
+			})
+			[
+				SNew(STextBlock)
+				.Text(Suggestion)
+				.TextStyle(FAppStyle::Get(), "SmallText")
+				.ColorAndOpacity(FSlateColor(FLinearColor(0.75f, 0.75f, 0.8f)))
+			]
+		];
+	}
+
+	return SNew(SBox)
+		.Visibility_Lambda([this]()
+		{
+			return (!bHasUserMessages && !bIsWaitingForResponse && IsClaudeAvailable())
+				? EVisibility::Visible : EVisibility::Collapsed;
+		})
+		[
+			WrapBox
+		];
 }
 
 SClaudeEditorWidget::~SClaudeEditorWidget()
@@ -358,6 +521,19 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildToolbar()
 		.bProjectContextEnabled_Lambda([this]() { return bIncludeProjectContext; })
 		.bRestoreEnabled_Lambda([this]() { return FClaudeCodeSubsystem::Get().HasSavedSession(); })
 		.bSelectionMode_Lambda([this]() { return bSelectionMode; })
+		.SelectedModel_Lambda([this]() { return SelectedModel; })
+		.SelectedEffort_Lambda([this]() { return SelectedEffort; })
+		.OnModelChanged_Lambda([this](const FString& Model)
+			{
+				SelectedModel = Model;
+				ActiveModelName.Empty();  // Shown again once the CLI reports the resolved name
+				SavePreferences();
+			})
+		.OnEffortChanged_Lambda([this](const FString& Effort)
+			{
+				SelectedEffort = Effort;
+				SavePreferences();
+			})
 		.OnEngineContextChanged_Lambda([this](bool bEnabled) { bIncludeEngineContext = bEnabled; })
 		.OnProjectContextChanged_Lambda([this](bool bEnabled) { bIncludeProjectContext = bEnabled; })
 		.OnSelectionModeChanged_Lambda([this](bool bEnabled) {
@@ -456,6 +632,7 @@ void SClaudeEditorWidget::AddMessage(const FString& Message, bool bIsUser)
 {
 	// MessageHistory drives RebuildChatDisplay when selection mode toggles
 	MessageHistory.Add(TPair<FString, bool>(Message, bIsUser));
+	bHasUserMessages |= bIsUser;
 
 	if (ChatMessagesBox.IsValid())
 	{
@@ -555,7 +732,23 @@ void SClaudeEditorWidget::SendMessage()
 
 	if (!IsClaudeAvailable())
 	{
-		AddMessage(TEXT("Claude CLI is not available. Please install it first."), false);
+		AddMessage(TEXT("A CLI do Claude não está disponível. Instale-a primeiro: npm install -g @anthropic-ai/claude-code"), false);
+		return;
+	}
+
+	// Typed text is kept in the box in both cases below so nothing is lost
+	const FClaudeAuthStatus& AuthStatus = FClaudeAuthManager::Get().GetStatus();
+	if (AuthStatus.bChecked && !AuthStatus.bLoggedIn)
+	{
+		AddMessage(TEXT("⚠️ Você não está autenticado no Claude Code. Use **Entrar** no topo do painel e tente novamente."), false);
+		return;
+	}
+
+	const IClaudeRunner* Runner = FClaudeCodeSubsystem::Get().GetRunner();
+	// bCancelPending clears when the cancelled request's completion arrives (the runner always reports one)
+	if (bCancelPending || (Runner && Runner->IsExecuting()))
+	{
+		AddMessage(TEXT("Aguarde um instante: a requisição anterior ainda está sendo encerrada."), false);
 		return;
 	}
 
@@ -565,7 +758,7 @@ void SClaudeEditorWidget::SendMessage()
 		FString ImageLabel;
 		if (ImagePaths.Num() == 1)
 		{
-			ImageLabel = FString::Printf(TEXT("[Attached image: %s]"), *FPaths::GetCleanFilename(ImagePaths[0]));
+			ImageLabel = FString::Printf(TEXT("[Imagem anexada: %s]"), *FPaths::GetCleanFilename(ImagePaths[0]));
 		}
 		else
 		{
@@ -574,7 +767,7 @@ void SClaudeEditorWidget::SendMessage()
 			{
 				FileNames.Add(FPaths::GetCleanFilename(Path));
 			}
-			ImageLabel = FString::Printf(TEXT("[Attached %d images: %s]"), ImagePaths.Num(), *FString::Join(FileNames, TEXT(" ")));
+			ImageLabel = FString::Printf(TEXT("[%d imagens anexadas: %s]"), ImagePaths.Num(), *FString::Join(FileNames, TEXT(" ")));
 		}
 
 		if (bHasText)
@@ -592,6 +785,10 @@ void SClaudeEditorWidget::SendMessage()
 	// Image-only sends still need a prompt or the API rejects the request
 	FString Prompt = bHasText ? CurrentInputText : TEXT("Please analyze this image.");
 
+	if (InputArea.IsValid())
+	{
+		InputArea->AddToHistory(CurrentInputText);
+	}
 	CurrentInputText.Empty();
 	if (InputArea.IsValid())
 	{
@@ -611,12 +808,29 @@ void SClaudeEditorWidget::SendMessage()
 	Options.OnProgress.BindSP(this, &SClaudeEditorWidget::OnClaudeProgress);
 	Options.OnStreamEvent.BindSP(this, &SClaudeEditorWidget::OnClaudeStreamEvent);
 	Options.AttachedImagePaths = ImagePaths;
+	Options.Model = SelectedModel;
+	Options.Effort = SelectedEffort;
 
-	FClaudeCodeSubsystem::Get().SendPrompt(Prompt, OnComplete, Options);
+	const bool bStarted = FClaudeCodeSubsystem::Get().SendPrompt(Prompt, OnComplete, Options);
+
+	// Some start failures report through OnComplete (already handled); others return
+	// false silently and would otherwise leave the bubble stuck on "Pensando..."
+	if (!bStarted && bIsWaitingForResponse)
+	{
+		OnClaudeResponse(TEXT("Não foi possível iniciar o Claude. Veja o Output Log (LogUnrealClaude) para detalhes."), false);
+	}
 }
 
 void SClaudeEditorWidget::OnClaudeResponse(const FString& Response, bool bSuccess)
 {
+	if (bCancelPending)
+	{
+		// Late completion of a request the user already cancelled; the bubble was finalized in CancelRequest
+		bCancelPending = false;
+		StreamingResponse.Empty();
+		return;
+	}
+
 	bIsWaitingForResponse = false;
 
 	if (bSuccess)
@@ -650,7 +864,7 @@ void SClaudeEditorWidget::OnClaudeResponse(const FString& Response, bool bSucces
 		// and already show a banner via HandleRefusalEvent, so skip the redundant message.
 		if (!Response.IsEmpty())
 		{
-			AddMessage(FString::Printf(TEXT("Error: %s"), *Response), false);
+			AddMessage(FString::Printf(TEXT("Erro: %s"), *Response), false);
 		}
 	}
 
@@ -665,17 +879,41 @@ void SClaudeEditorWidget::ClearChat()
 	}
 
 	MessageHistory.Empty();
+	bHasUserMessages = false;
 	FClaudeCodeSubsystem::Get().ClearHistory();
 	ResetStreamingState();
 
-	AddMessage(TEXT("Chat cleared. Ready for new questions!"), false);
+	AddMessage(TEXT("Chat limpo. Pronto para novas perguntas!"), false);
 }
 
 void SClaudeEditorWidget::CancelRequest()
 {
+	if (!bIsWaitingForResponse)
+	{
+		return;
+	}
+
+	// The runner still delivers a (failed, possibly partial) completion after termination;
+	// bCancelPending makes OnClaudeResponse swallow it instead of showing it as an error.
+	bCancelPending = true;
 	FClaudeCodeSubsystem::Get().CancelCurrentRequest();
 	bIsWaitingForResponse = false;
-	AddMessage(TEXT("Request cancelled."), false);
+
+	// Close the streaming bubble now so it doesn't stay on "Pensando..."
+	if (StreamingContentBox.IsValid())
+	{
+		StreamingContentBox->AddSlot()
+		.AutoHeight()
+		.Padding(0, 6, 0, 0)
+		[
+			SNew(STextBlock)
+			.Text(LOCTEXT("RequestCancelled", "Cancelado pelo usuário."))
+			.TextStyle(FAppStyle::Get(), "SmallText")
+			.ColorAndOpacity(FSlateColor(FLinearColor(0.9f, 0.6f, 0.3f)))
+		];
+	}
+	FinalizeStreamingResponse();
+	StreamingResponse.Empty();
 }
 
 void SClaudeEditorWidget::RestoreSession()
@@ -693,7 +931,7 @@ void SClaudeEditorWidget::RestoreSession()
 
 		if (History.Num() > 0)
 		{
-			AddMessage(TEXT("Previous session restored. Context has been loaded."), false);
+			AddMessage(TEXT("Sessão anterior restaurada. O contexto foi carregado."), false);
 
 			for (const TPair<FString, FString>& Exchange : History)
 			{
@@ -701,16 +939,16 @@ void SClaudeEditorWidget::RestoreSession()
 				AddMessage(Exchange.Value, false); // Assistant response
 			}
 
-			AddMessage(FString::Printf(TEXT("Restored %d previous exchanges. Continue the conversation below."), History.Num()), false);
+			AddMessage(FString::Printf(TEXT("%d trocas anteriores restauradas. Continue a conversa abaixo."), History.Num()), false);
 		}
 		else
 		{
-			AddMessage(TEXT("Session file loaded but contained no messages."), false);
+			AddMessage(TEXT("Arquivo de sessão carregado, mas sem mensagens."), false);
 		}
 	}
 	else
 	{
-		AddMessage(TEXT("Failed to restore previous session. The file may be corrupted or inaccessible."), false);
+		AddMessage(TEXT("Não foi possível restaurar a sessão anterior. O arquivo pode estar corrompido ou inacessível."), false);
 	}
 }
 
@@ -722,13 +960,13 @@ void SClaudeEditorWidget::NewSession()
 	}
 
 	MessageHistory.Empty();
+	bHasUserMessages = false;
 
 	FClaudeCodeSubsystem::Get().ClearHistory();
 
 	ResetStreamingState();
 
-	AddMessage(TEXT("New session started. Previous context has been cleared."), false);
-	AddMessage(TEXT("Ready for new questions!"), false);
+	AddMessage(TEXT("Nova conversa iniciada. O contexto anterior foi limpo."), false);
 }
 
 bool SClaudeEditorWidget::IsClaudeAvailable() const
@@ -745,16 +983,16 @@ FText SClaudeEditorWidget::GetStatusText() const
 		{
 			const int32 SilenceSec = FMath::FloorToInt(Runner->GetSilenceSeconds());
 			return FText::FromString(FString::Printf(
-				TEXT("⚠ No output from Claude for %ds — may be stuck in Agent SDK. Cancel and retry if this persists."),
+				TEXT("⚠ Sem resposta do Claude há %ds. Pode estar travado; cancele (Esc) e tente de novo se persistir."),
 				SilenceSec));
 		}
 
 		const double ElapsedSec = FPlatformTime::Seconds() - StreamingStartTime;
-		FString StatusStr = FString::Printf(TEXT("● Claude is thinking... %.1fs"), ElapsedSec);
+		FString StatusStr = FString::Printf(TEXT("● Claude está pensando... %.1fs · %s"), ElapsedSec, *GetModelDisplayName());
 
 		if (StreamingToolCallCount > 0)
 		{
-			StatusStr += FString::Printf(TEXT(" | %d tool%s"),
+			StatusStr += FString::Printf(TEXT(" | %d ferramenta%s"),
 				StreamingToolCallCount, StreamingToolCallCount != 1 ? TEXT("s") : TEXT(""));
 		}
 
@@ -763,15 +1001,21 @@ FText SClaudeEditorWidget::GetStatusText() const
 
 	if (!IsClaudeAvailable())
 	{
-		return LOCTEXT("StatusUnavailable", "● Claude CLI not found");
+		return LOCTEXT("StatusUnavailable", "● Claude CLI não encontrada");
+	}
+
+	const FClaudeAuthStatus& AuthStatus = FClaudeAuthManager::Get().GetStatus();
+	if (AuthStatus.bChecked && !AuthStatus.bLoggedIn)
+	{
+		return LOCTEXT("StatusNotLoggedIn", "● Não autenticado: use Entrar no topo do painel");
 	}
 
 	if (!LastResultStats.IsEmpty())
 	{
-		return FText::FromString(FString::Printf(TEXT("● %s"), *LastResultStats));
+		return FText::FromString(FString::Printf(TEXT("● %s · %s"), *LastResultStats, *GetModelDisplayName()));
 	}
 
-	return LOCTEXT("StatusReady", "● Ready");
+	return FText::FromString(FString::Printf(TEXT("● Pronto · %s"), *GetModelDisplayName()));
 }
 
 FSlateColor SClaudeEditorWidget::GetStatusColor() const
@@ -786,7 +1030,8 @@ FSlateColor SClaudeEditorWidget::GetStatusColor() const
 		return FSlateColor(FLinearColor(1.0f, 0.8f, 0.0f)); // Yellow
 	}
 
-	if (!IsClaudeAvailable())
+	const FClaudeAuthStatus& AuthStatus = FClaudeAuthManager::Get().GetStatus();
+	if (!IsClaudeAvailable() || (AuthStatus.bChecked && !AuthStatus.bLoggedIn))
 	{
 		return FSlateColor(FLinearColor(1.0f, 0.3f, 0.3f)); // Red
 	}
@@ -805,6 +1050,7 @@ void SClaudeEditorWidget::ResetStreamingState()
 	CurrentSegmentText.Empty();
 	StreamingTextBlock.Reset();
 	StreamingContentBox.Reset();
+	StreamingRoleLabel.Reset();
 	ToolCallStatusLabels.Empty();
 	ToolCallResultTexts.Empty();
 	ToolCallExpandables.Empty();
@@ -860,7 +1106,7 @@ void SClaudeEditorWidget::StartStreamingResponse()
 			.FillWidth(1.0f)
 			.VAlign(VAlign_Center)
 			[
-				SNew(STextBlock)
+				SAssignNew(StreamingRoleLabel, STextBlock)
 				.Text(FText::FromString(TEXT("Claude")))
 				.TextStyle(FAppStyle::Get(), "SmallText")
 				.ColorAndOpacity(FSlateColor(FLinearColor(0.9f, 0.6f, 0.3f)))
@@ -883,7 +1129,7 @@ void SClaudeEditorWidget::StartStreamingResponse()
 			.AutoHeight()
 			[
 				SAssignNew(StreamingTextBlock, STextBlock)
-				.Text(FText::FromString(TEXT("Thinking...")))
+				.Text(FText::FromString(TEXT("Pensando...")))
 				.TextStyle(FAppStyle::Get(), "NormalText")
 				.ColorAndOpacity(FSlateColor(FLinearColor::White))
 				.AutoWrapText(true)
@@ -931,6 +1177,11 @@ void SClaudeEditorWidget::StartStreamingResponse()
 
 	void SClaudeEditorWidget::OnClaudeProgress(const FString& PartialOutput)
 	{
+		if (bCancelPending)
+		{
+			return;
+		}
+
 		bool bWasAtBottom = IsScrolledToBottom();
 
 		StreamingResponse += PartialOutput;
@@ -949,10 +1200,24 @@ void SClaudeEditorWidget::StartStreamingResponse()
 	}
 void SClaudeEditorWidget::OnClaudeStreamEvent(const FClaudeStreamEvent& Event)
 {
+	// Events still queued from a cancelled request must not touch the next bubble
+	if (bCancelPending)
+	{
+		return;
+	}
+
 	switch (Event.Type)
 	{
 	case EClaudeStreamEventType::SessionInit:
-		UE_LOG(LogUnrealClaude, Log, TEXT("[StreamEvent] SessionInit: session_id=%s"), *Event.SessionId);
+		UE_LOG(LogUnrealClaude, Log, TEXT("[StreamEvent] SessionInit: session_id=%s model=%s"), *Event.SessionId, *Event.Model);
+		if (!Event.Model.IsEmpty())
+		{
+			ActiveModelName = Event.Model;
+			if (StreamingRoleLabel.IsValid())
+			{
+				StreamingRoleLabel->SetText(FText::FromString(FString::Printf(TEXT("Claude · %s"), *Event.Model)));
+			}
+		}
 		break;
 
 	case EClaudeStreamEventType::TextContent:
@@ -1183,7 +1448,7 @@ void SClaudeEditorWidget::HandleToolUseEvent(const FClaudeStreamEvent& Event)
 			.HeaderContent()
 			[
 				SNew(STextBlock)
-				.Text(FText::FromString(TEXT("Result")))
+				.Text(FText::FromString(TEXT("Resultado")))
 				.TextStyle(FAppStyle::Get(), "SmallText")
 				.ColorAndOpacity(FSlateColor(FLinearColor(0.4f, 0.4f, 0.4f)))
 			]
@@ -1220,7 +1485,7 @@ void SClaudeEditorWidget::HandleToolResultEvent(const FClaudeStreamEvent& Event)
 	TSharedPtr<STextBlock>* StatusLabelPtr = ToolCallStatusLabels.Find(Event.ToolCallId);
 	if (StatusLabelPtr && StatusLabelPtr->IsValid())
 	{
-		(*StatusLabelPtr)->SetText(FText::FromString(FString::Printf(TEXT("✓ %s completed"), *ToolName)));
+		(*StatusLabelPtr)->SetText(FText::FromString(FString::Printf(TEXT("✓ %s concluído"), *ToolName)));
 		(*StatusLabelPtr)->SetColorAndOpacity(FSlateColor(FLinearColor(0.3f, 0.75f, 0.3f)));
 	}
 
@@ -1231,7 +1496,7 @@ void SClaudeEditorWidget::HandleToolResultEvent(const FClaudeStreamEvent& Event)
 		FString ResultContent = Event.ToolResultContent;
 		if (ResultContent.Len() > 2000)
 		{
-			ResultContent = ResultContent.Left(2000) + TEXT("\n... (truncated)");
+			ResultContent = ResultContent.Left(2000) + TEXT("\n... (truncado)");
 		}
 		(*ResultTextPtr)->SetText(FText::FromString(ResultContent));
 	}
@@ -1261,11 +1526,11 @@ void SClaudeEditorWidget::HandleResultEvent(const FClaudeStreamEvent& Event)
 	}
 
 	float DurationSec = Event.DurationMs / 1000.0f;
-	FString StatsText = FString::Printf(TEXT("Done in %.1fs"), DurationSec);
+	FString StatsText = FString::Printf(TEXT("Concluído em %.1fs"), DurationSec);
 
 	if (Event.NumTurns > 0)
 	{
-		StatsText += FString::Printf(TEXT(" | %d turn%s"),
+		StatsText += FString::Printf(TEXT(" | %d turno%s"),
 			Event.NumTurns, Event.NumTurns != 1 ? TEXT("s") : TEXT(""));
 	}
 
@@ -1294,7 +1559,7 @@ void SClaudeEditorWidget::HandleRefusalEvent(const FClaudeStreamEvent& Event)
 		return;
 	}
 
-	FString RefusalMessage = TEXT("Response refused by content safety filter. Please rephrase your request.");
+	FString RefusalMessage = TEXT("Resposta recusada pelo filtro de segurança. Reformule o pedido.");
 
 	StreamingContentBox->AddSlot()
 	.AutoHeight()
@@ -1344,14 +1609,14 @@ void SClaudeEditorWidget::UpdateToolGroupSummary()
 		if (ToolGroupDoneCount >= 1)
 		{
 			ToolGroupSummaryText->SetText(FText::FromString(
-				FString::Printf(TEXT("✓ %s completed"), *DisplayName)));
+				FString::Printf(TEXT("✓ %s concluído"), *DisplayName)));
 			ToolGroupSummaryText->SetColorAndOpacity(
 				FSlateColor(FLinearColor(0.3f, 0.75f, 0.3f)));
 		}
 		else
 		{
 			ToolGroupSummaryText->SetText(FText::FromString(
-				FString::Printf(TEXT("> Using %s..."), *DisplayName)));
+				FString::Printf(TEXT("> Usando %s..."), *DisplayName)));
 		}
 	}
 	else
@@ -1359,14 +1624,14 @@ void SClaudeEditorWidget::UpdateToolGroupSummary()
 		if (ToolGroupDoneCount >= ToolGroupCount)
 		{
 			ToolGroupSummaryText->SetText(FText::FromString(
-				FString::Printf(TEXT("✓ %d tools completed"), ToolGroupCount)));
+				FString::Printf(TEXT("✓ %d ferramentas concluídas"), ToolGroupCount)));
 			ToolGroupSummaryText->SetColorAndOpacity(
 				FSlateColor(FLinearColor(0.3f, 0.75f, 0.3f)));
 		}
 		else
 		{
 			ToolGroupSummaryText->SetText(FText::FromString(
-				FString::Printf(TEXT("> %d tools (%d/%d done)"),
+				FString::Printf(TEXT("> %d ferramentas (%d/%d concluídas)"),
 					ToolGroupCount, ToolGroupDoneCount, ToolGroupCount)));
 		}
 	}
@@ -1527,12 +1792,12 @@ void SClaudeEditorWidget::AppendToLastResponse(const FString& Text)
 
 void SClaudeEditorWidget::RefreshProjectContext()
 {
-	AddMessage(TEXT("Refreshing project context..."), false);
+	AddMessage(TEXT("Atualizando contexto do projeto..."), false);
 
 	FProjectContextManager::Get().RefreshContext();
 
 	FString Summary = FProjectContextManager::Get().GetContextSummary();
-	AddMessage(FString::Printf(TEXT("Project context updated: %s"), *Summary), false);
+	AddMessage(FString::Printf(TEXT("Contexto do projeto atualizado: %s"), *Summary), false);
 }
 
 FText SClaudeEditorWidget::GetProjectContextSummary() const

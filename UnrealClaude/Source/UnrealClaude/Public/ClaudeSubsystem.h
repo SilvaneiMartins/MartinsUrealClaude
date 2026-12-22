@@ -29,6 +29,12 @@ struct UNREALCLAUDE_API FClaudePromptOptions
 	/** Optional paths to attached clipboard images (PNG) */
 	TArray<FString> AttachedImagePaths;
 
+	/** Model alias or full name (empty = CLI default) */
+	FString Model;
+
+	/** Effort level (empty = CLI default) */
+	FString Effort;
+
 	/** Default constructor with sensible defaults */
 	FClaudePromptOptions() = default;
 
@@ -51,8 +57,11 @@ public:
 	/** Destructor - must be defined in cpp where full types are available */
 	~FClaudeCodeSubsystem();
 
-	/** Send a prompt to Claude with optional context (new API with options struct) */
-	void SendPrompt(
+	/**
+	 * Send a prompt to Claude with optional context (new API with options struct).
+	 * @return false if the request could not be started (OnComplete may not have been called)
+	 */
+	bool SendPrompt(
 		const FString& Prompt,
 		FOnClaudeResponse OnComplete,
 		const FClaudePromptOptions& Options = FClaudePromptOptions()

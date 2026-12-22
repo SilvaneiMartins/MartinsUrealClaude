@@ -64,14 +64,20 @@ void SClaudeInputArea::Construct(const FArguments& InArgs)
 					+ SScrollBox::Slot()
 					[
 						SAssignNew(InputTextBox, SMultiLineEditableTextBox)
-						.HintText(LOCTEXT("InputHint", "Ask Claude about Unreal Engine... (Shift+Enter for newline)"))
+						.HintText_Lambda([this]()
+						{
+							// Input stays editable while Claude replies so the next question can be drafted
+							return bIsWaiting.Get()
+								? LOCTEXT("InputHintWaiting", "Claude está respondendo... escreva a próxima pergunta (Esc cancela)")
+								: LOCTEXT("InputHint", "Pergunte ao Claude... (Enter envia, Shift+Enter quebra linha, seta para cima repete)");
+						})
 						.AutoWrapText(true)
 						.AllowMultiLine(true)
 						.ClearKeyboardFocusOnCommit(false)
 						.ModiferKeyForNewLine(EModifierKey::Shift)
 						.OnTextChanged(this, &SClaudeInputArea::HandleTextChanged)
 						.OnTextCommitted(this, &SClaudeInputArea::HandleTextCommitted)
-						.IsEnabled_Lambda([this]() { return !bIsWaiting.Get(); })
+						.OnKeyDownHandler(this, &SClaudeInputArea::HandleInputKeyDown)
 					]
 				]
 			]
@@ -90,10 +96,9 @@ void SClaudeInputArea::Construct(const FArguments& InArgs)
 				.Padding(0.0f, 0.0f, 0.0f, 4.0f)
 				[
 					SNew(SButton)
-					.Text(LOCTEXT("Paste", "Paste"))
+					.Text(LOCTEXT("Paste", "Colar"))
 					.OnClicked(this, &SClaudeInputArea::HandlePasteClicked)
-					.ToolTipText(LOCTEXT("PasteTip", "Paste text or image from clipboard"))
-					.IsEnabled_Lambda([this]() { return !bIsWaiting.Get(); })
+					.ToolTipText(LOCTEXT("PasteTip", "Colar texto ou imagem da área de transferência"))
 					.IsFocusable(false)
 				]
 
@@ -102,7 +107,13 @@ void SClaudeInputArea::Construct(const FArguments& InArgs)
 				.AutoHeight()
 				[
 					SNew(SButton)
-					.Text_Lambda([this]() { return bIsWaiting.Get() ? LOCTEXT("Cancel", "Cancel") : LOCTEXT("Send", "Send"); })
+					.Text_Lambda([this]() { return bIsWaiting.Get() ? LOCTEXT("Cancel", "Cancelar") : LOCTEXT("Send", "Enviar"); })
+					.ToolTipText_Lambda([this]()
+					{
+						return bIsWaiting.Get()
+							? LOCTEXT("CancelTip", "Interromper a resposta atual (Esc)")
+							: LOCTEXT("SendTip", "Enviar mensagem (Enter)");
+					})
 					.OnClicked(this, &SClaudeInputArea::HandleSendCancelClicked)
 					.ButtonStyle(FAppStyle::Get(), "PrimaryButton")
 					.IsFocusable(false)
@@ -122,7 +133,7 @@ void SClaudeInputArea::Construct(const FArguments& InArgs)
 				int32 CharCount = CurrentInputText.Len();
 				if (CharCount > 0)
 				{
-					return FText::Format(LOCTEXT("CharCount", "{0} chars"), FText::AsNumber(CharCount));
+					return FText::Format(LOCTEXT("CharCount", "{0} caracteres"), FText::AsNumber(CharCount));
 				}
 				return FText::GetEmpty();
 			})
@@ -197,10 +208,105 @@ void SClaudeInputArea::SetFocusToInputBox()
 	}
 }
 
+void SClaudeInputArea::AddToHistory(const FString& Prompt)
+{
+	if (Prompt.IsEmpty())
+	{
+		return;
+	}
+	// Skip consecutive duplicates so repeated sends don't flood the history
+	if (PromptHistory.Num() == 0 || PromptHistory.Last() != Prompt)
+	{
+		PromptHistory.Add(Prompt);
+		if (PromptHistory.Num() > 50)
+		{
+			PromptHistory.RemoveAt(0);
+		}
+	}
+	HistoryIndex = INDEX_NONE;
+	HistoryDraft.Empty();
+}
+
+void SClaudeInputArea::NavigateHistory(int32 Direction)
+{
+	if (PromptHistory.Num() == 0)
+	{
+		return;
+	}
+
+	int32 NewIndex;
+	if (HistoryIndex == INDEX_NONE)
+	{
+		if (Direction > 0)
+		{
+			return;
+		}
+		HistoryDraft = CurrentInputText;
+		NewIndex = PromptHistory.Num() - 1;
+	}
+	else
+	{
+		NewIndex = HistoryIndex + Direction;
+	}
+
+	FString NewText;
+	if (NewIndex >= PromptHistory.Num())
+	{
+		// Walked past the newest entry: back to the draft
+		HistoryIndex = INDEX_NONE;
+		NewText = HistoryDraft;
+	}
+	else
+	{
+		HistoryIndex = FMath::Max(0, NewIndex);
+		NewText = PromptHistory[HistoryIndex];
+	}
+
+	TGuardValue<bool> Guard(bApplyingHistory, true);
+	SetText(NewText);
+	OnTextChangedDelegate.ExecuteIfBound(CurrentInputText);
+}
+
+FReply SClaudeInputArea::HandleInputKeyDown(const FGeometry& MyGeometry, const FKeyEvent& KeyEvent)
+{
+	const FKey Key = KeyEvent.GetKey();
+
+	if (Key == EKeys::Escape && bIsWaiting.Get())
+	{
+		OnCancel.ExecuteIfBound();
+		return FReply::Handled();
+	}
+
+	if (KeyEvent.GetModifierKeys().AnyModifiersDown())
+	{
+		return FReply::Unhandled();
+	}
+
+	// Only hijack the arrows when the box is empty or already showing a history entry,
+	// so normal caret movement in a multi-line draft keeps working
+	if (Key == EKeys::Up && (CurrentInputText.IsEmpty() || HistoryIndex != INDEX_NONE))
+	{
+		NavigateHistory(-1);
+		return FReply::Handled();
+	}
+	if (Key == EKeys::Down && HistoryIndex != INDEX_NONE)
+	{
+		NavigateHistory(1);
+		return FReply::Handled();
+	}
+
+	return FReply::Unhandled();
+}
+
 void SClaudeInputArea::HandleTextChanged(const FText& NewText)
 {
 	CurrentInputText = NewText.ToString();
 	LastTextChangeTime = FPlatformTime::Seconds();
+	if (!bApplyingHistory)
+	{
+		// User edited the text: stop treating the box as a history entry
+		HistoryIndex = INDEX_NONE;
+	}
 	OnTextChangedDelegate.ExecuteIfBound(CurrentInputText);
 }
 
