@@ -14,6 +14,12 @@
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
+#include "Widgets/Layout/SWrapBox.h"
+#include "DesktopPlatformModule.h"
+#include "IDesktopPlatform.h"
+#include "Misc/Paths.h"
+#include "Framework/Notifications/NotificationManager.h"
+#include "Widgets/Notifications/SNotificationList.h"
 #include "Styling/AppStyle.h"
 #include "Brushes/SlateDynamicImageBrush.h"
 #include "Brushes/SlateNoResource.h"
@@ -30,13 +36,14 @@
 
 namespace ClaudeComposerStyle
 {
+	// Colors are authored in sRGB (what you see on screen) and converted: Slate brushes take linear colors
 	// Claude-orange accent used for the send button and the focused composer outline
-	const FLinearColor Accent(0.85f, 0.47f, 0.34f, 1.0f);
-	const FLinearColor Fill(0.075f, 0.075f, 0.085f, 1.0f);
+	const FLinearColor Accent = FLinearColor::FromSRGBColor(FColor(217, 119, 87));
+	const FLinearColor Fill = FLinearColor::FromSRGBColor(FColor(30, 30, 34));
 
 	const FSlateBrush* FrameBrush(bool bFocused)
 	{
-		static const FSlateRoundedBoxBrush Idle(Fill, 10.0f, FLinearColor(0.22f, 0.22f, 0.25f, 1.0f), 1.0f);
+		static const FSlateRoundedBoxBrush Idle(Fill, 10.0f, FLinearColor::FromSRGBColor(FColor(64, 64, 72)), 1.0f);
 		static const FSlateRoundedBoxBrush Focused(Fill, 10.0f, Accent, 1.0f);
 		return bFocused ? &Focused : &Idle;
 	}
@@ -64,15 +71,15 @@ namespace ClaudeComposerStyle
 		{
 			FButtonStyle Result = FAppStyle::Get().GetWidgetStyle<FButtonStyle>("Button");
 			Result.SetNormal(FSlateRoundedBoxBrush(Base, 8.0f))
-				.SetHovered(FSlateRoundedBoxBrush(Base * 1.15f, 8.0f))
-				.SetPressed(FSlateRoundedBoxBrush(Base * 0.85f, 8.0f))
-				.SetDisabled(FSlateRoundedBoxBrush(FLinearColor(0.2f, 0.2f, 0.22f, 1.0f), 8.0f))
+				.SetHovered(FSlateRoundedBoxBrush(Base * 1.2f, 8.0f))
+				.SetPressed(FSlateRoundedBoxBrush(Base * 0.8f, 8.0f))
+				.SetDisabled(FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor(52, 52, 58)), 8.0f))
 				.SetNormalPadding(FMargin(14.0f, 5.0f))
 				.SetPressedPadding(FMargin(14.0f, 6.0f, 14.0f, 4.0f));
 			return Result;
 		};
 		static const FButtonStyle Primary = Make(Accent);
-		static const FButtonStyle Secondary = Make(FLinearColor(0.32f, 0.32f, 0.36f, 1.0f));
+		static const FButtonStyle Secondary = Make(FLinearColor::FromSRGBColor(FColor(80, 80, 88)));
 		return bPrimary ? Primary : Secondary;
 	}
 }
@@ -143,68 +150,50 @@ void SClaudeInputArea::Construct(const FArguments& InArgs)
 					]
 				]
 
-				// Footer: paste, caller pickers, char count, send/stop
+				// Footer: attach / paste / caller pickers wrap onto extra lines when the panel is narrow
+				// (e.g. docked beside Details); the send button stays pinned bottom-right
 				+ SVerticalBox::Slot()
 				.AutoHeight()
 				.Padding(0.0f, 6.0f, 0.0f, 0.0f)
 				[
 					SNew(SHorizontalBox)
 
-					// Paste (not focusable to preserve IME state)
-					+ SHorizontalBox::Slot()
-					.AutoWidth()
-					.VAlign(VAlign_Center)
-					[
-						SNew(SButton)
-						.ButtonStyle(FAppStyle::Get(), "SimpleButton")
-						.ContentPadding(FMargin(6.0f, 2.0f))
-						.OnClicked(this, &SClaudeInputArea::HandlePasteClicked)
-						.ToolTipText(LOCTEXT("PasteTip", "Colar texto ou imagem (print) da área de transferência"))
-						.IsFocusable(false)
-						[
-							SNew(STextBlock)
-							.Text(LOCTEXT("Paste", "+ Colar imagem/texto"))
-							.TextStyle(FAppStyle::Get(), "SmallText")
-							.ColorAndOpacity(FSlateColor(FLinearColor(0.7f, 0.7f, 0.75f)))
-						]
-					]
-
-					+ SHorizontalBox::Slot()
-					.AutoWidth()
-					.VAlign(VAlign_Center)
-					.Padding(4.0f, 0.0f, 0.0f, 0.0f)
-					[
-						InArgs._FooterContent.Widget
-					]
-
 					+ SHorizontalBox::Slot()
 					.FillWidth(1.0f)
-					[
-						SNullWidget::NullWidget
-					]
-
-					// Character count
-					+ SHorizontalBox::Slot()
-					.AutoWidth()
 					.VAlign(VAlign_Center)
-					.Padding(0.0f, 0.0f, 8.0f, 0.0f)
 					[
-						SNew(STextBlock)
-						.Text_Lambda([this]()
-						{
-							const int32 CharCount = CurrentInputText.Len();
-							return CharCount > 0
-								? FText::Format(LOCTEXT("CharCount", "{0} caracteres"), FText::AsNumber(CharCount))
-								: FText::GetEmpty();
-						})
-						.TextStyle(FAppStyle::Get(), "SmallText")
-						.ColorAndOpacity(MutedText)
+						SNew(SWrapBox)
+						.UseAllottedSize(true)
+						.InnerSlotPadding(FVector2D(2.0f, 2.0f))
+
+						// Attach image from disk (not focusable to preserve IME state)
+						+ SWrapBox::Slot()
+						[
+							MakeFooterButton(
+								LOCTEXT("AttachImage", "+ Imagem"),
+								LOCTEXT("AttachImageTip", "Anexar imagens do disco (PNG, JPG, BMP)"),
+								FOnClicked::CreateSP(this, &SClaudeInputArea::HandleAttachImageClicked))
+						]
+
+						+ SWrapBox::Slot()
+						[
+							MakeFooterButton(
+								LOCTEXT("Paste", "Colar"),
+								LOCTEXT("PasteTip", "Colar texto ou imagem (print) da área de transferência"),
+								FOnClicked::CreateSP(this, &SClaudeInputArea::HandlePasteClicked))
+						]
+
+						+ SWrapBox::Slot()
+						[
+							InArgs._FooterContent.Widget
+						]
 					]
 
 					// Send / Stop (not focusable to preserve IME state)
 					+ SHorizontalBox::Slot()
 					.AutoWidth()
-					.VAlign(VAlign_Center)
+					.VAlign(VAlign_Bottom)
+					.Padding(6.0f, 0.0f, 0.0f, 0.0f)
 					[
 						SAssignNew(SendButton, SButton)
 						.ButtonStyle(&ClaudeComposerStyle::RoundButton(true))
@@ -230,15 +219,38 @@ void SClaudeInputArea::Construct(const FArguments& InArgs)
 			]
 		]
 
-		// Keyboard hint under the composer
+		// Keyboard hint + character count under the composer (hint wraps when narrow)
 		+ SVerticalBox::Slot()
 		.AutoHeight()
-		.Padding(4.0f, 4.0f, 0.0f, 0.0f)
+		.Padding(4.0f, 4.0f, 2.0f, 0.0f)
 		[
-			SNew(STextBlock)
-			.Text(LOCTEXT("ComposerHint", "Enter envia  ·  Shift+Enter quebra linha  ·  seta para cima repete a última mensagem  ·  Esc para a resposta"))
-			.TextStyle(FAppStyle::Get(), "SmallText")
-			.ColorAndOpacity(MutedText)
+			SNew(SHorizontalBox)
+
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.0f)
+			[
+				SNew(STextBlock)
+				.Text(LOCTEXT("ComposerHint", "Enter envia  ·  Shift+Enter quebra linha  ·  seta para cima repete  ·  Esc para"))
+				.TextStyle(FAppStyle::Get(), "SmallText")
+				.ColorAndOpacity(MutedText)
+				.AutoWrapText(true)
+			]
+
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.Padding(8.0f, 0.0f, 0.0f, 0.0f)
+			[
+				SNew(STextBlock)
+				.Text_Lambda([this]()
+				{
+					const int32 CharCount = CurrentInputText.Len();
+					return CharCount > 0
+						? FText::Format(LOCTEXT("CharCount", "{0} caracteres"), FText::AsNumber(CharCount))
+						: FText::GetEmpty();
+				})
+				.TextStyle(FAppStyle::Get(), "SmallText")
+				.ColorAndOpacity(MutedText)
+			]
 		]
 	];
 
@@ -522,6 +534,139 @@ bool SClaudeInputArea::TryPasteImageFromClipboard()
 	RebuildImagePreviewStrip();
 
 	OnImagesChangedDelegate.ExecuteIfBound(AttachedImagePaths);
+	return true;
+}
+
+TSharedRef<SWidget> SClaudeInputArea::MakeFooterButton(const FText& Label, const FText& Tooltip, FOnClicked OnClicked)
+{
+	return SNew(SButton)
+		.ButtonStyle(FAppStyle::Get(), "SimpleButton")
+		.ContentPadding(FMargin(6.0f, 2.0f))
+		.OnClicked(OnClicked)
+		.ToolTipText(Tooltip)
+		.IsFocusable(false)
+		[
+			SNew(STextBlock)
+			.Text(Label)
+			.TextStyle(FAppStyle::Get(), "SmallText")
+			.ColorAndOpacity(FSlateColor(FLinearColor(0.75f, 0.75f, 0.8f)))
+		];
+}
+
+static void ShowComposerNotification(const FText& Message)
+{
+	FNotificationInfo Info(Message);
+	Info.ExpireDuration = 5.0f;
+	Info.bUseSuccessFailIcons = true;
+	FSlateNotificationManager::Get().AddNotification(Info);
+}
+
+FReply SClaudeInputArea::HandleAttachImageClicked()
+{
+	IDesktopPlatform* DesktopPlatform = FDesktopPlatformModule::Get();
+	if (!DesktopPlatform)
+	{
+		return FReply::Handled();
+	}
+
+	TArray<FString> SelectedFiles;
+	const void* ParentWindow = FSlateApplication::Get().FindBestParentWindowHandleForDialogs(AsShared());
+	const bool bPicked = DesktopPlatform->OpenFileDialog(
+		ParentWindow,
+		LOCTEXT("AttachImageDialogTitle", "Anexar imagem").ToString(),
+		LastImageDirectory.IsEmpty() ? FPaths::ProjectDir() : LastImageDirectory,
+		FString(),
+		TEXT("Imagens (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp"),
+		EFileDialogFlags::Multiple,
+		SelectedFiles);
+
+	if (bPicked)
+	{
+		for (const FString& File : SelectedFiles)
+		{
+			LastImageDirectory = FPaths::GetPath(File);
+			if (!AttachImageFromFile(File))
+			{
+				break;  // Stop at the first failure (limit reached, unsupported, too large)
+			}
+		}
+	}
+
+	SetFocusToInputBox();
+	return FReply::Handled();
+}
+
+bool SClaudeInputArea::AttachImageFromFile(const FString& SourcePath)
+{
+	using namespace UnrealClaudeConstants::ClipboardImage;
+
+	if (AttachedImagePaths.Num() >= MaxImagesPerMessage)
+	{
+		ShowComposerNotification(FText::Format(LOCTEXT("TooManyImages", "Limite de {0} imagens por mensagem."), FText::AsNumber(MaxImagesPerMessage)));
+		return false;
+	}
+
+	TArray<uint8> FileData;
+	if (!FFileHelper::LoadFileToArray(FileData, *SourcePath))
+	{
+		ShowComposerNotification(FText::Format(LOCTEXT("ImageReadFailed", "Não foi possível ler {0}"), FText::FromString(FPaths::GetCleanFilename(SourcePath))));
+		return false;
+	}
+
+	// The send pipeline only accepts PNGs from the screenshots folder, so everything is normalized to PNG there
+	IImageWrapperModule& ImageWrapperModule = FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
+	const EImageFormat Format = ImageWrapperModule.DetectImageFormat(FileData.GetData(), FileData.Num());
+
+	TArray<uint8> PngData;
+	if (Format == EImageFormat::PNG)
+	{
+		PngData = MoveTemp(FileData);
+	}
+	else if (Format == EImageFormat::JPEG || Format == EImageFormat::BMP)
+	{
+		TSharedPtr<IImageWrapper> Reader = ImageWrapperModule.CreateImageWrapper(Format);
+		TSharedPtr<IImageWrapper> Writer = ImageWrapperModule.CreateImageWrapper(EImageFormat::PNG);
+		TArray<uint8> RawData;
+		if (Reader.IsValid() && Writer.IsValid()
+			&& Reader->SetCompressed(FileData.GetData(), FileData.Num())
+			&& Reader->GetRaw(ERGBFormat::BGRA, 8, RawData)
+			&& Writer->SetRaw(RawData.GetData(), RawData.Num(), Reader->GetWidth(), Reader->GetHeight(), ERGBFormat::BGRA, 8))
+		{
+			const TArray64<uint8> Compressed = Writer->GetCompressed();
+			PngData.Append(Compressed.GetData(), static_cast<int32>(Compressed.Num()));
+		}
+	}
+
+	if (PngData.Num() == 0)
+	{
+		ShowComposerNotification(LOCTEXT("ImageUnsupported", "Formato de imagem não suportado. Use PNG, JPG ou BMP."));
+		return false;
+	}
+
+	if (PngData.Num() > MaxImageFileSize)
+	{
+		ShowComposerNotification(FText::Format(LOCTEXT("ImageTooLarge", "{0} é grande demais (máximo {1} MB). Reduza a resolução e tente de novo."),
+			FText::FromString(FPaths::GetCleanFilename(SourcePath)), FText::AsNumber(MaxImageFileSize / (1024 * 1024))));
+		return false;
+	}
+
+	const FString ScreenshotDir = FClipboardImageUtils::GetScreenshotDirectory();
+	FClipboardImageUtils::CleanupOldScreenshots(ScreenshotDir, MaxScreenshotAgeSeconds);
+	const FString SavedPath = FPaths::Combine(ScreenshotDir,
+		FString::Printf(TEXT("attached_%s.png"), *FGuid::NewGuid().ToString(EGuidFormats::Digits)));
+
+	if (!FFileHelper::SaveArrayToFile(PngData, *SavedPath))
+	{
+		ShowComposerNotification(LOCTEXT("ImageSaveFailed", "Não foi possível preparar a imagem para envio."));
+		return false;
+	}
+
+	AttachedImagePaths.Add(SavedPath);
+	ThumbnailBrushes.Add(CreateThumbnailBrush(SavedPath));
+	RebuildImagePreviewStrip();
+	OnImagesChangedDelegate.ExecuteIfBound(AttachedImagePaths);
+
+	UE_LOG(LogUnrealClaude, Log, TEXT("Attached image from disk: %s -> %s (%d bytes)"), *SourcePath, *SavedPath, PngData.Num());
 	return true;
 }
 

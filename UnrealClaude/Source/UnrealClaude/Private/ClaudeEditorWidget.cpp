@@ -40,7 +40,7 @@ namespace ClaudeChatStyle
 	/** Rounded background for the user's own messages */
 	const FSlateBrush* UserBubbleBrush()
 	{
-		static const FSlateRoundedBoxBrush Brush(FLinearColor(0.16f, 0.16f, 0.20f, 1.0f), 12.0f);
+		static const FSlateRoundedBoxBrush Brush(FLinearColor::FromSRGBColor(FColor(46, 46, 54)), 12.0f);
 		return &Brush;
 	}
 
@@ -50,10 +50,11 @@ namespace ClaudeChatStyle
 		static const FButtonStyle Style = []()
 		{
 			FButtonStyle Result = FAppStyle::Get().GetWidgetStyle<FButtonStyle>("Button");
-			const FLinearColor Outline(0.26f, 0.26f, 0.30f, 1.0f);
-			Result.SetNormal(FSlateRoundedBoxBrush(FLinearColor(0.09f, 0.09f, 0.1f, 1.0f), 12.0f, Outline, 1.0f))
-				.SetHovered(FSlateRoundedBoxBrush(FLinearColor(0.14f, 0.14f, 0.16f, 1.0f), 12.0f, FLinearColor(0.85f, 0.47f, 0.34f, 1.0f), 1.0f))
-				.SetPressed(FSlateRoundedBoxBrush(FLinearColor(0.07f, 0.07f, 0.08f, 1.0f), 12.0f, Outline, 1.0f))
+			// Authored in sRGB: Slate brushes take linear colors
+			const FLinearColor Outline = FLinearColor::FromSRGBColor(FColor(64, 64, 72));
+			Result.SetNormal(FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor(30, 30, 34)), 12.0f, Outline, 1.0f))
+				.SetHovered(FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor(42, 42, 48)), 12.0f, FLinearColor::FromSRGBColor(FColor(217, 119, 87)), 1.0f))
+				.SetPressed(FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor(24, 24, 28)), 12.0f, Outline, 1.0f))
 				.SetNormalPadding(FMargin(10.0f, 4.0f))
 				.SetPressedPadding(FMargin(10.0f, 5.0f, 10.0f, 3.0f));
 			return Result;
@@ -364,14 +365,14 @@ void SClaudeEditorWidget::Construct(const FArguments& InArgs)
 
 		+ SVerticalBox::Slot()
 		.AutoHeight()
-		.Padding(12.0f, 6.0f, 12.0f, 0.0f)
+		.Padding(8.0f, 6.0f, 8.0f, 0.0f)
 		[
 			BuildSuggestions()
 		]
 
 		+ SVerticalBox::Slot()
 		.AutoHeight()
-		.Padding(12.0f, 6.0f, 12.0f, 8.0f)
+		.Padding(8.0f, 6.0f, 8.0f, 8.0f)
 		[
 			BuildInputArea()
 		]
@@ -395,6 +396,24 @@ void SClaudeEditorWidget::Construct(const FArguments& InArgs)
 
 		WelcomeMessage += TEXT("\nEscolha o modelo na caixa de mensagem abaixo, escreva sua pergunta e pressione Enter.");
 		AddMessage(WelcomeMessage, false);
+	}
+}
+
+void SClaudeEditorWidget::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime)
+{
+	SCompoundWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
+
+	const float NewWidth = AllottedGeometry.GetLocalSize().X;
+	if (NewWidth <= 0.0f)
+	{
+		return;
+	}
+
+	const bool bWasCompact = IsCompact();
+	PanelWidth = NewWidth;
+	if (bWasCompact != IsCompact())
+	{
+		Invalidate(EInvalidateWidgetReason::Layout);  // Lambdas that read IsCompact() re-evaluate
 	}
 }
 
@@ -440,11 +459,10 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildAuthBanner()
 				? EVisibility::Visible : EVisibility::Collapsed;
 		})
 		[
-			SNew(SHorizontalBox)
+			SNew(SVerticalBox)
 
-			+ SHorizontalBox::Slot()
-			.FillWidth(1.0f)
-			.VAlign(VAlign_Center)
+			+ SVerticalBox::Slot()
+			.AutoHeight()
 			[
 				SNew(STextBlock)
 				.AutoWrapText(true)
@@ -457,39 +475,40 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildAuthBanner()
 				})
 			]
 
-			+ SHorizontalBox::Slot()
-			.AutoWidth()
-			.VAlign(VAlign_Center)
-			.Padding(8.0f, 0.0f, 0.0f, 0.0f)
+			// Buttons wrap onto a second line when the panel is narrow
+			+ SVerticalBox::Slot()
+			.AutoHeight()
+			.Padding(0.0f, 6.0f, 0.0f, 0.0f)
 			[
-				SNew(SButton)
-				.ButtonStyle(FAppStyle::Get(), "PrimaryButton")
-				.Text(LOCTEXT("BannerLoginClaude", "Entrar com conta Claude"))
-				.ToolTipText(LOCTEXT("BannerLoginClaudeTip", "Assinatura Claude Pro/Max (abre o navegador)"))
-				.OnClicked_Lambda([]() { FClaudeAuthManager::Get().LaunchLogin(false); return FReply::Handled(); })
-			]
+				SNew(SWrapBox)
+				.UseAllottedSize(true)
+				.InnerSlotPadding(FVector2D(4.0f, 4.0f))
 
-			+ SHorizontalBox::Slot()
-			.AutoWidth()
-			.VAlign(VAlign_Center)
-			.Padding(4.0f, 0.0f, 0.0f, 0.0f)
-			[
-				SNew(SButton)
-				.Text(LOCTEXT("BannerLoginConsole", "Usar Console (API)"))
-				.ToolTipText(LOCTEXT("BannerLoginConsoleTip", "Conta do Anthropic Console, cobrança por uso de API"))
-				.OnClicked_Lambda([]() { FClaudeAuthManager::Get().LaunchLogin(true); return FReply::Handled(); })
-			]
+				+ SWrapBox::Slot()
+				[
+					SNew(SButton)
+					.ButtonStyle(FAppStyle::Get(), "PrimaryButton")
+					.Text(LOCTEXT("BannerLoginClaude", "Entrar com conta Claude"))
+					.ToolTipText(LOCTEXT("BannerLoginClaudeTip", "Assinatura Claude Pro/Max (abre o navegador)"))
+					.OnClicked_Lambda([]() { FClaudeAuthManager::Get().LaunchLogin(false); return FReply::Handled(); })
+				]
 
-			+ SHorizontalBox::Slot()
-			.AutoWidth()
-			.VAlign(VAlign_Center)
-			.Padding(4.0f, 0.0f, 0.0f, 0.0f)
-			[
-				SNew(SButton)
-				.Text(LOCTEXT("BannerRecheck", "Verificar"))
-				.ToolTipText(LOCTEXT("BannerRecheckTip", "Já entrou por outro terminal? Verificar novamente"))
-				.IsEnabled_Lambda([]() { return !FClaudeAuthManager::Get().IsChecking(); })
-				.OnClicked_Lambda([]() { FClaudeAuthManager::Get().RefreshStatus(); return FReply::Handled(); })
+				+ SWrapBox::Slot()
+				[
+					SNew(SButton)
+					.Text(LOCTEXT("BannerLoginConsole", "Usar Console (API)"))
+					.ToolTipText(LOCTEXT("BannerLoginConsoleTip", "Conta do Anthropic Console, cobrança por uso de API"))
+					.OnClicked_Lambda([]() { FClaudeAuthManager::Get().LaunchLogin(true); return FReply::Handled(); })
+				]
+
+				+ SWrapBox::Slot()
+				[
+					SNew(SButton)
+					.Text(LOCTEXT("BannerRecheck", "Verificar"))
+					.ToolTipText(LOCTEXT("BannerRecheckTip", "Já entrou por outro terminal? Verificar novamente"))
+					.IsEnabled_Lambda([]() { return !FClaudeAuthManager::Get().IsChecking(); })
+					.OnClicked_Lambda([]() { FClaudeAuthManager::Get().RefreshStatus(); return FReply::Handled(); })
+				]
 			]
 		];
 }
@@ -505,12 +524,17 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildSuggestions()
 	};
 
 	TSharedRef<SWrapBox> WrapBox = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(4.0f, 4.0f));
-	for (const FText& Suggestion : Suggestions)
+	for (int32 Index = 0; Index < Suggestions.Num(); ++Index)
 	{
+		const FText& Suggestion = Suggestions[Index];
 		WrapBox->AddSlot()
 		[
 			SNew(SButton)
 			.ButtonStyle(&ClaudeChatStyle::ChipButtonStyle())
+			.Visibility_Lambda([this, Index]()
+			{
+				return (IsCompact() && Index >= 3) ? EVisibility::Collapsed : EVisibility::Visible;
+			})
 			.ToolTipText(LOCTEXT("SuggestionTip", "Preencher a caixa de mensagem com esta sugestão"))
 			.OnClicked_Lambda([this, Suggestion]()
 			{
@@ -555,6 +579,7 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildToolbar()
 		.bProjectContextEnabled_Lambda([this]() { return bIncludeProjectContext; })
 		.bRestoreEnabled_Lambda([this]() { return FClaudeCodeSubsystem::Get().HasSavedSession(); })
 		.bSelectionMode_Lambda([this]() { return bSelectionMode; })
+		.bCompact_Lambda([this]() { return IsCompact(); })
 		.OnEngineContextChanged_Lambda([this](bool bEnabled) { bIncludeEngineContext = bEnabled; })
 		.OnProjectContextChanged_Lambda([this](bool bEnabled) { bIncludeProjectContext = bEnabled; })
 		.OnSelectionModeChanged_Lambda([this](bool bEnabled) {
@@ -650,25 +675,22 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildStatusBar()
 			SNew(SHorizontalBox)
 
 			+ SHorizontalBox::Slot()
-			.AutoWidth()
+			.FillWidth(1.0f)
 			.VAlign(VAlign_Center)
 			[
 				SNew(STextBlock)
 				.Text(this, &SClaudeEditorWidget::GetStatusText)
 				.ColorAndOpacity(this, &SClaudeEditorWidget::GetStatusColor)
-			]
-
-			+ SHorizontalBox::Slot()
-			.FillWidth(1.0f)
-			[
-				SNullWidget::NullWidget
+				.OverflowPolicy(ETextOverflowPolicy::Ellipsis)
 			]
 
 			+ SHorizontalBox::Slot()
 			.AutoWidth()
 			.VAlign(VAlign_Center)
+			.Padding(8.0f, 0.0f, 0.0f, 0.0f)
 			[
 				SNew(STextBlock)
+				.Visibility_Lambda([this]() { return IsCompact() ? EVisibility::Collapsed : EVisibility::Visible; })
 				.Text_Lambda([]() -> FText {
 					FString ProjectPath = FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath());
 					FString HomeDir = FPlatformProcess::UserHomeDir();

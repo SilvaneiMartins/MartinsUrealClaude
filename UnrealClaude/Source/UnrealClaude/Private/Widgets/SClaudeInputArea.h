@@ -93,6 +93,15 @@ private:
 	/** Handle remove image button click for a specific index */
 	FReply HandleRemoveImageClicked(int32 Index);
 
+	/** Open a file dialog and attach the chosen images */
+	FReply HandleAttachImageClicked();
+
+	/** Convert an image on disk to PNG in the screenshots folder and attach it. Returns false (with a notification) on failure. */
+	bool AttachImageFromFile(const FString& SourcePath);
+
+	/** Small text button used in the composer footer */
+	static TSharedRef<SWidget> MakeFooterButton(const FText& Label, const FText& Tooltip, FOnClicked OnClicked);
+
 	/** Rebuild the horizontal thumbnail strip from current attached images */
 	void RebuildImagePreviewStrip();
 
@@ -124,6 +133,9 @@ private:
 
 	/** Timestamp of last text change (used to detect IME composition confirmation) */
 	double LastTextChangeTime = 0.0;
+
+	/** Folder the image picker opened last (session only) */
+	FString LastImageDirectory;
 
 	/** Previously sent prompts, oldest first */
 	TArray<FString> PromptHistory;

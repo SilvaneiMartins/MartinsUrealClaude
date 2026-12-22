@@ -108,7 +108,16 @@ public:
 	void Construct(const FArguments& InArgs);
 	virtual ~SClaudeEditorWidget();
 
+	/** Tracks the panel width to switch between the wide and compact (docked) layouts */
+	virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override;
+
 private:
+	/** Narrow layout, e.g. docked beside Details */
+	bool IsCompact() const { return PanelWidth < 640.0f; }
+
+	/** Last allotted width of the whole panel */
+	float PanelWidth = 1000.0f;
+
 	/** UI Construction */
 	TSharedRef<SWidget> BuildToolbar();
 	TSharedRef<SWidget> BuildChatArea();

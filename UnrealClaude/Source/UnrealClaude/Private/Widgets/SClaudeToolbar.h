@@ -33,11 +33,14 @@ public:
 		, _bProjectContextEnabled(true)
 		, _bRestoreEnabled(false)
 		, _bSelectionMode(false)
+		, _bCompact(false)
 	{}
 		SLATE_ATTRIBUTE(bool, bEngineContextEnabled)
 		SLATE_ATTRIBUTE(bool, bProjectContextEnabled)
 		SLATE_ATTRIBUTE(bool, bRestoreEnabled)
 		SLATE_ATTRIBUTE(bool, bSelectionMode)
+		/** Narrow layout (panel docked beside Details): shorter labels, account shown as a dot */
+		SLATE_ATTRIBUTE(bool, bCompact)
 		SLATE_EVENT(FOnCheckboxChanged, OnEngineContextChanged)
 		SLATE_EVENT(FOnCheckboxChanged, OnProjectContextChanged)
 		SLATE_EVENT(FOnCheckboxChanged, OnSelectionModeChanged)
@@ -73,6 +76,7 @@ private:
 	TAttribute<bool> bProjectContextEnabled;
 	TAttribute<bool> bRestoreEnabled;
 	TAttribute<bool> bSelectionMode;
+	TAttribute<bool> bCompact;
 
 	FOnCheckboxChanged OnEngineContextChanged;
 	FOnCheckboxChanged OnProjectContextChanged;

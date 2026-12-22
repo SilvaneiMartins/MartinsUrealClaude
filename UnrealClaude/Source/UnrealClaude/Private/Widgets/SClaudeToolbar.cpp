@@ -58,6 +58,7 @@ void SClaudeToolbar::Construct(const FArguments& InArgs)
 	bProjectContextEnabled = InArgs._bProjectContextEnabled;
 	bRestoreEnabled = InArgs._bRestoreEnabled;
 	bSelectionMode = InArgs._bSelectionMode;
+	bCompact = InArgs._bCompact;
 	OnEngineContextChanged = InArgs._OnEngineContextChanged;
 	OnProjectContextChanged = InArgs._OnProjectContextChanged;
 	OnSelectionModeChanged = InArgs._OnSelectionModeChanged;
@@ -74,19 +75,18 @@ void SClaudeToolbar::Construct(const FArguments& InArgs)
 		[
 			SNew(SHorizontalBox)
 
+			// Title takes the free space and ellipsizes, so the buttons never get pushed out
 			+ SHorizontalBox::Slot()
-			.AutoWidth()
+			.FillWidth(1.0f)
 			.VAlign(VAlign_Center)
 			[
 				SNew(STextBlock)
-				.Text(LOCTEXT("Title", "Martins Unreal Claude"))
+				.Text_Lambda([this]()
+				{
+					return bCompact.Get() ? LOCTEXT("TitleCompact", "Martins Claude") : LOCTEXT("Title", "Martins Unreal Claude");
+				})
 				.TextStyle(FAppStyle::Get(), "LargeText")
-			]
-
-			+ SHorizontalBox::Slot()
-			.FillWidth(1.0f)
-			[
-				SNullWidget::NullWidget
+				.OverflowPolicy(ETextOverflowPolicy::Ellipsis)
 			]
 
 			// Auth status badge
@@ -96,15 +96,20 @@ void SClaudeToolbar::Construct(const FArguments& InArgs)
 			.Padding(8.0f, 0.0f, 6.0f, 0.0f)
 			[
 				SNew(STextBlock)
-				.Text(this, &SClaudeToolbar::GetAuthBadgeText)
+				.Text_Lambda([this]()
+				{
+					// Compact: just the colored dot; the full text moves to the tooltip
+					return bCompact.Get() ? FText::FromString(TEXT("●")) : GetAuthBadgeText();
+				})
 				.ColorAndOpacity(this, &SClaudeToolbar::GetAuthBadgeColor)
-				.OverflowPolicy(ETextOverflowPolicy::Ellipsis)
-				.ToolTipText_Lambda([]()
+				.ToolTipText_Lambda([this]()
 				{
 					const FClaudeAuthStatus& Status = FClaudeAuthManager::Get().GetStatus();
-					return Status.Error.IsEmpty()
-						? LOCTEXT("AuthBadgeTip", "Status de autenticação do Claude Code (claude auth status)")
-						: FText::FromString(Status.Error);
+					if (!Status.Error.IsEmpty())
+					{
+						return FText::FromString(Status.Error);
+					}
+					return FText::Format(LOCTEXT("AuthBadgeTip", "{0}\nStatus de autenticação do Claude Code (claude auth status)"), GetAuthBadgeText());
 				})
 			]
 
@@ -134,7 +139,7 @@ void SClaudeToolbar::Construct(const FArguments& InArgs)
 			.Padding(6.0f, 0.0f, 4.0f, 0.0f)
 			[
 				SNew(SButton)
-				.Text(LOCTEXT("NewSession", "Nova conversa"))
+				.Text_Lambda([this]() { return bCompact.Get() ? LOCTEXT("NewSessionCompact", "+ Nova") : LOCTEXT("NewSession", "Nova conversa"); })
 				.OnClicked_Lambda([this]() { OnNewSession.ExecuteIfBound(); return FReply::Handled(); })
 				.ToolTipText(LOCTEXT("NewSessionTip", "Começar uma nova conversa (limpa o histórico enviado ao Claude)"))
 			]

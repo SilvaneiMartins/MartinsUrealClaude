@@ -43,6 +43,8 @@ public class UnrealClaude : ModuleRules
 				"DeveloperSettings",
 				// Docking the chat tab into the Level Editor layout (LevelEditorTabIds)
 				"LevelEditor",
+				// File dialog for attaching images from disk
+				"DesktopPlatform",
 				"Json",
 				"JsonUtilities",
 				"HTTP",
