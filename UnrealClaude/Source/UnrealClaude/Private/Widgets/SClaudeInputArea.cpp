@@ -16,6 +16,10 @@
 #include "Widgets/SOverlay.h"
 #include "Styling/AppStyle.h"
 #include "Brushes/SlateDynamicImageBrush.h"
+#include "Brushes/SlateNoResource.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
+#include "Styling/SlateTypes.h"
+#include "Widgets/SNullWidget.h"
 #include "HAL/PlatformApplicationMisc.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/FileHelper.h"
@@ -23,6 +27,55 @@
 #include "IImageWrapper.h"
 
 #define LOCTEXT_NAMESPACE "UnrealClaude"
+
+namespace ClaudeComposerStyle
+{
+	// Claude-orange accent used for the send button and the focused composer outline
+	const FLinearColor Accent(0.85f, 0.47f, 0.34f, 1.0f);
+	const FLinearColor Fill(0.075f, 0.075f, 0.085f, 1.0f);
+
+	const FSlateBrush* FrameBrush(bool bFocused)
+	{
+		static const FSlateRoundedBoxBrush Idle(Fill, 10.0f, FLinearColor(0.22f, 0.22f, 0.25f, 1.0f), 1.0f);
+		static const FSlateRoundedBoxBrush Focused(Fill, 10.0f, Accent, 1.0f);
+		return bFocused ? &Focused : &Idle;
+	}
+
+	/** Text box style with no background or border: the composer frame provides both */
+	const FEditableTextBoxStyle& TransparentTextBox()
+	{
+		static const FEditableTextBoxStyle Style = []()
+		{
+			FEditableTextBoxStyle Result = FAppStyle::Get().GetWidgetStyle<FEditableTextBoxStyle>("NormalEditableTextBox");
+			const FSlateNoResource None;
+			Result.SetBackgroundImageNormal(None)
+				.SetBackgroundImageHovered(None)
+				.SetBackgroundImageFocused(None)
+				.SetBackgroundImageReadOnly(None)
+				.SetPadding(FMargin(2.0f, 2.0f));
+			return Result;
+		}();
+		return Style;
+	}
+
+	const FButtonStyle& RoundButton(bool bPrimary)
+	{
+		auto Make = [](const FLinearColor& Base)
+		{
+			FButtonStyle Result = FAppStyle::Get().GetWidgetStyle<FButtonStyle>("Button");
+			Result.SetNormal(FSlateRoundedBoxBrush(Base, 8.0f))
+				.SetHovered(FSlateRoundedBoxBrush(Base * 1.15f, 8.0f))
+				.SetPressed(FSlateRoundedBoxBrush(Base * 0.85f, 8.0f))
+				.SetDisabled(FSlateRoundedBoxBrush(FLinearColor(0.2f, 0.2f, 0.22f, 1.0f), 8.0f))
+				.SetNormalPadding(FMargin(14.0f, 5.0f))
+				.SetPressedPadding(FMargin(14.0f, 6.0f, 14.0f, 4.0f));
+			return Result;
+		};
+		static const FButtonStyle Primary = Make(Accent);
+		static const FButtonStyle Secondary = Make(FLinearColor(0.32f, 0.32f, 0.36f, 1.0f));
+		return bPrimary ? Primary : Secondary;
+	}
+}
 
 void SClaudeInputArea::Construct(const FArguments& InArgs)
 {
@@ -32,115 +85,181 @@ void SClaudeInputArea::Construct(const FArguments& InArgs)
 	OnTextChangedDelegate = InArgs._OnTextChanged;
 	OnImagesChangedDelegate = InArgs._OnImagesChanged;
 
+	const FSlateColor MutedText(FLinearColor(0.5f, 0.5f, 0.55f));
+
 	ChildSlot
 	[
 		SNew(SVerticalBox)
 
-		// Image preview strip (starts collapsed, horizontal scroll)
-		+ SVerticalBox::Slot()
-		.AutoHeight()
-		.Padding(0.0f, 0.0f, 0.0f, 4.0f)
-		[
-			SAssignNew(ImagePreviewStrip, SHorizontalBox)
-			.Visibility(EVisibility::Collapsed)
-		]
-
-		// Input row
+		// Composer frame
 		+ SVerticalBox::Slot()
 		.AutoHeight()
 		[
-			SNew(SHorizontalBox)
-
-			// Input text box with scroll support
-			+ SHorizontalBox::Slot()
-			.FillWidth(1.0f)
-			[
-				SNew(SBox)
-				.MinDesiredHeight(60.0f)
-				.MaxDesiredHeight(300.0f)
-				[
-					SNew(SScrollBox)
-					.Orientation(Orient_Vertical)
-					+ SScrollBox::Slot()
-					[
-						SAssignNew(InputTextBox, SMultiLineEditableTextBox)
-						.HintText_Lambda([this]()
-						{
-							// Input stays editable while Claude replies so the next question can be drafted
-							return bIsWaiting.Get()
-								? LOCTEXT("InputHintWaiting", "Claude está respondendo... escreva a próxima pergunta (Esc cancela)")
-								: LOCTEXT("InputHint", "Pergunte ao Claude... (Enter envia, Shift+Enter quebra linha, seta para cima repete)");
-						})
-						.AutoWrapText(true)
-						.AllowMultiLine(true)
-						.ClearKeyboardFocusOnCommit(false)
-						.ModiferKeyForNewLine(EModifierKey::Shift)
-						.OnTextChanged(this, &SClaudeInputArea::HandleTextChanged)
-						.OnTextCommitted(this, &SClaudeInputArea::HandleTextCommitted)
-						.OnKeyDownHandler(this, &SClaudeInputArea::HandleInputKeyDown)
-					]
-				]
-			]
-
-			// Buttons column
-			+ SHorizontalBox::Slot()
-			.AutoWidth()
-			.Padding(8.0f, 0.0f, 0.0f, 0.0f)
-			.VAlign(VAlign_Bottom)
+			SNew(SBorder)
+			.BorderImage(this, &SClaudeInputArea::GetComposerBrush)
+			.Padding(FMargin(10.0f, 8.0f, 8.0f, 6.0f))
 			[
 				SNew(SVerticalBox)
 
-				// Paste from clipboard button (not focusable to preserve IME state)
+				// Image preview strip (starts collapsed)
 				+ SVerticalBox::Slot()
 				.AutoHeight()
-				.Padding(0.0f, 0.0f, 0.0f, 4.0f)
+				.Padding(0.0f, 0.0f, 0.0f, 6.0f)
 				[
-					SNew(SButton)
-					.Text(LOCTEXT("Paste", "Colar"))
-					.OnClicked(this, &SClaudeInputArea::HandlePasteClicked)
-					.ToolTipText(LOCTEXT("PasteTip", "Colar texto ou imagem da área de transferência"))
-					.IsFocusable(false)
+					SAssignNew(ImagePreviewStrip, SHorizontalBox)
+					.Visibility(EVisibility::Collapsed)
 				]
 
-				// Send/Cancel button (not focusable to preserve IME state)
+				// Text input grows with its content up to MaxInputHeight, then scrolls
 				+ SVerticalBox::Slot()
 				.AutoHeight()
 				[
-					SNew(SButton)
-					.Text_Lambda([this]() { return bIsWaiting.Get() ? LOCTEXT("Cancel", "Cancelar") : LOCTEXT("Send", "Enviar"); })
-					.ToolTipText_Lambda([this]()
-					{
-						return bIsWaiting.Get()
-							? LOCTEXT("CancelTip", "Interromper a resposta atual (Esc)")
-							: LOCTEXT("SendTip", "Enviar mensagem (Enter)");
-					})
-					.OnClicked(this, &SClaudeInputArea::HandleSendCancelClicked)
-					.ButtonStyle(FAppStyle::Get(), "PrimaryButton")
-					.IsFocusable(false)
+					SNew(SBox)
+					.MinDesiredHeight(44.0f)
+					.MaxDesiredHeight(UnrealClaudeConstants::UI::MaxInputHeight)
+					[
+						SNew(SScrollBox)
+						.Orientation(Orient_Vertical)
+						+ SScrollBox::Slot()
+						[
+							SAssignNew(InputTextBox, SMultiLineEditableTextBox)
+							.Style(&ClaudeComposerStyle::TransparentTextBox())
+							.BackgroundColor(FLinearColor::Transparent)
+							.HintText_Lambda([this]()
+							{
+								// Input stays editable while Claude replies so the next question can be drafted
+								return bIsWaiting.Get()
+									? LOCTEXT("InputHintWaiting", "Claude está respondendo... você já pode escrever a próxima pergunta")
+									: LOCTEXT("InputHint", "Pergunte ao Claude sobre o seu projeto...");
+							})
+							.AutoWrapText(true)
+							.AllowMultiLine(true)
+							.ClearKeyboardFocusOnCommit(false)
+							.ModiferKeyForNewLine(EModifierKey::Shift)
+							.OnTextChanged(this, &SClaudeInputArea::HandleTextChanged)
+							.OnTextCommitted(this, &SClaudeInputArea::HandleTextCommitted)
+							.OnKeyDownHandler(this, &SClaudeInputArea::HandleInputKeyDown)
+						]
+					]
+				]
+
+				// Footer: paste, caller pickers, char count, send/stop
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				.Padding(0.0f, 6.0f, 0.0f, 0.0f)
+				[
+					SNew(SHorizontalBox)
+
+					// Paste (not focusable to preserve IME state)
+					+ SHorizontalBox::Slot()
+					.AutoWidth()
+					.VAlign(VAlign_Center)
+					[
+						SNew(SButton)
+						.ButtonStyle(FAppStyle::Get(), "SimpleButton")
+						.ContentPadding(FMargin(6.0f, 2.0f))
+						.OnClicked(this, &SClaudeInputArea::HandlePasteClicked)
+						.ToolTipText(LOCTEXT("PasteTip", "Colar texto ou imagem (print) da área de transferência"))
+						.IsFocusable(false)
+						[
+							SNew(STextBlock)
+							.Text(LOCTEXT("Paste", "+ Colar imagem/texto"))
+							.TextStyle(FAppStyle::Get(), "SmallText")
+							.ColorAndOpacity(FSlateColor(FLinearColor(0.7f, 0.7f, 0.75f)))
+						]
+					]
+
+					+ SHorizontalBox::Slot()
+					.AutoWidth()
+					.VAlign(VAlign_Center)
+					.Padding(4.0f, 0.0f, 0.0f, 0.0f)
+					[
+						InArgs._FooterContent.Widget
+					]
+
+					+ SHorizontalBox::Slot()
+					.FillWidth(1.0f)
+					[
+						SNullWidget::NullWidget
+					]
+
+					// Character count
+					+ SHorizontalBox::Slot()
+					.AutoWidth()
+					.VAlign(VAlign_Center)
+					.Padding(0.0f, 0.0f, 8.0f, 0.0f)
+					[
+						SNew(STextBlock)
+						.Text_Lambda([this]()
+						{
+							const int32 CharCount = CurrentInputText.Len();
+							return CharCount > 0
+								? FText::Format(LOCTEXT("CharCount", "{0} caracteres"), FText::AsNumber(CharCount))
+								: FText::GetEmpty();
+						})
+						.TextStyle(FAppStyle::Get(), "SmallText")
+						.ColorAndOpacity(MutedText)
+					]
+
+					// Send / Stop (not focusable to preserve IME state)
+					+ SHorizontalBox::Slot()
+					.AutoWidth()
+					.VAlign(VAlign_Center)
+					[
+						SAssignNew(SendButton, SButton)
+						.ButtonStyle(&ClaudeComposerStyle::RoundButton(true))
+						.IsFocusable(false)
+						.IsEnabled_Lambda([this]()
+						{
+							return bIsWaiting.Get() || !CurrentInputText.TrimStartAndEnd().IsEmpty() || AttachedImagePaths.Num() > 0;
+						})
+						.ToolTipText_Lambda([this]()
+						{
+							return bIsWaiting.Get()
+								? LOCTEXT("CancelTip", "Parar a resposta atual (Esc)")
+								: LOCTEXT("SendTip", "Enviar mensagem (Enter)");
+						})
+						.OnClicked(this, &SClaudeInputArea::HandleSendCancelClicked)
+						[
+							SNew(STextBlock)
+							.Text_Lambda([this]() { return bIsWaiting.Get() ? LOCTEXT("Cancel", "Parar") : LOCTEXT("Send", "Enviar"); })
+							.ColorAndOpacity(FSlateColor(FLinearColor::White))
+						]
+					]
 				]
 			]
 		]
 
-		// Character count indicator
+		// Keyboard hint under the composer
 		+ SVerticalBox::Slot()
 		.AutoHeight()
-		.HAlign(HAlign_Right)
-		.Padding(0.0f, 2.0f, 0.0f, 0.0f)
+		.Padding(4.0f, 4.0f, 0.0f, 0.0f)
 		[
 			SNew(STextBlock)
-			.Text_Lambda([this]()
-			{
-				int32 CharCount = CurrentInputText.Len();
-				if (CharCount > 0)
-				{
-					return FText::Format(LOCTEXT("CharCount", "{0} caracteres"), FText::AsNumber(CharCount));
-				}
-				return FText::GetEmpty();
-			})
+			.Text(LOCTEXT("ComposerHint", "Enter envia  ·  Shift+Enter quebra linha  ·  seta para cima repete a última mensagem  ·  Esc para a resposta"))
 			.TextStyle(FAppStyle::Get(), "SmallText")
-			.ColorAndOpacity(FSlateColor(FLinearColor(0.5f, 0.5f, 0.5f)))
+			.ColorAndOpacity(MutedText)
 		]
 	];
+
+	RegisterActiveTimer(0.1f, FWidgetActiveTimerDelegate::CreateSP(this, &SClaudeInputArea::SyncSendButtonStyle));
+}
+
+EActiveTimerReturnType SClaudeInputArea::SyncSendButtonStyle(double InCurrentTime, float InDeltaTime)
+{
+	// SButton has no style attribute, so swap orange "Enviar" / gray "Parar" when the waiting state flips
+	const bool bWaitingNow = bIsWaiting.Get();
+	if (SendButton.IsValid() && bWaitingNow != bSendButtonShowsStop)
+	{
+		bSendButtonShowsStop = bWaitingNow;
+		SendButton->SetButtonStyle(&ClaudeComposerStyle::RoundButton(!bWaitingNow));
+	}
+	return EActiveTimerReturnType::Continue;
+}
+
+const FSlateBrush* SClaudeInputArea::GetComposerBrush() const
+{
+	return ClaudeComposerStyle::FrameBrush(InputTextBox.IsValid() && InputTextBox->HasKeyboardFocus());
 }
 
 void SClaudeInputArea::SetText(const FString& NewText)

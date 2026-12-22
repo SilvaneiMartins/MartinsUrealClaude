@@ -10,6 +10,7 @@
 #include "ProjectContext.h"
 
 #include "Framework/Docking/TabManager.h"
+#include "Framework/Docking/LayoutExtender.h"
 #include "Framework/Notifications/NotificationManager.h"
 #include "LevelEditor.h"
 #include "ToolMenus.h"
@@ -40,7 +41,17 @@ void FUnrealClaudeModule::StartupModule()
 		FUnrealClaudeCommands::Get().OpenClaudePanel,
 		FExecuteAction::CreateLambda([]()
 		{
-			FGlobalTabmanager::Get()->TryInvokeTab(ClaudeTabName);
+			// Invoke through the Level Editor's tab manager so the layout extension below
+			// places the tab next to Details instead of opening a floating window
+			FLevelEditorModule& LevelEditor = FModuleManager::LoadModuleChecked<FLevelEditorModule>("LevelEditor");
+			if (TSharedPtr<FTabManager> LevelEditorTabs = LevelEditor.GetLevelEditorTabManager())
+			{
+				LevelEditorTabs->TryInvokeTab(ClaudeTabName);
+			}
+			else
+			{
+				FGlobalTabmanager::Get()->TryInvokeTab(ClaudeTabName);
+			}
 		}),
 		FCanExecuteAction()
 	);
@@ -124,13 +135,13 @@ void FUnrealClaudeModule::StartupModule()
 		{
 			return SNew(SDockTab)
 				.TabRole(ETabRole::NomadTab)
-				.Label(LOCTEXT("ClaudeTabTitle", "Claude Assistant"))
+				.Label(LOCTEXT("ClaudeTabTitle", "Martins Unreal Claude"))
 				[
 					SNew(SClaudeEditorWidget)
 				];
 		}))
-		.SetDisplayName(LOCTEXT("ClaudeTabTitle", "Claude Assistant"))
-		.SetTooltipText(LOCTEXT("ClaudeTabTooltip", "Open the Claude AI Assistant for Unreal Engine development help"))
+		.SetDisplayName(LOCTEXT("ClaudeTabTitle", "Martins Unreal Claude"))
+		.SetTooltipText(LOCTEXT("ClaudeTabTooltip", "Abrir o Martins Unreal Claude: assistente de IA para desenvolvimento no Unreal Engine"))
 		.SetGroup(WorkspaceMenu::GetMenuStructure().GetToolsCategory())
 		.SetIcon(FSlateIcon(FAppStyle::GetAppStyleSetName(), "Icons.Help"));
 
@@ -139,6 +150,16 @@ void FUnrealClaudeModule::StartupModule()
 
 	FLevelEditorModule& LevelEditorModule = FModuleManager::LoadModuleChecked<FLevelEditorModule>("LevelEditor");
 	LevelEditorModule.GetGlobalLevelEditorActions()->Append(PluginCommands.ToSharedRef());
+
+	// Give the panel a home in the default layout: a closed tab in the Details stack,
+	// so opening it docks it beside Details rather than in a floating window
+	LevelEditorModule.OnRegisterLayoutExtensions().AddLambda([](FLayoutExtender& Extender)
+	{
+		Extender.ExtendLayout(
+			LevelEditorTabIds::LevelEditorSelectionDetails,
+			ELayoutExtensionPosition::After,
+			FTabManager::FTab(ClaudeTabName, ETabState::ClosedTab));
+	});
 
 	if (FClaudeCodeRunner::IsClaudeAvailable())
 	{
@@ -194,8 +215,8 @@ void FUnrealClaudeModule::RegisterMenus()
 		Section.AddMenuEntryWithCommandList(
 			FUnrealClaudeCommands::Get().OpenClaudePanel,
 			PluginCommands,
-			LOCTEXT("OpenClaudeMenuItem", "Claude Assistant"),
-			LOCTEXT("OpenClaudeMenuItemTooltip", "Open the Claude AI Assistant for Unreal Engine help (Ctrl+Shift+C)"),
+			LOCTEXT("OpenClaudeMenuItem", "Martins Unreal Claude"),
+			LOCTEXT("OpenClaudeMenuItemTooltip", "Abrir o painel de chat do Martins Unreal Claude"),
 			FSlateIcon(FAppStyle::GetAppStyleSetName(), "Icons.Help")
 		);
 
@@ -203,7 +224,7 @@ void FUnrealClaudeModule::RegisterMenus()
 			FUnrealClaudeCommands::Get().QuickAsk,
 			PluginCommands,
 			LOCTEXT("QuickAskMenuItem", "Quick Ask Claude"),
-			LOCTEXT("QuickAskMenuItemTooltip", "Quickly ask Claude a question (Ctrl+Alt+C)"),
+			LOCTEXT("QuickAskMenuItemTooltip", "Fazer uma pergunta rápida ao Claude"),
 			FSlateIcon(FAppStyle::GetAppStyleSetName(), "Icons.Help")
 		);
 	}
@@ -215,7 +236,7 @@ void FUnrealClaudeModule::RegisterMenus()
 		Section.AddEntry(FToolMenuEntry::InitToolBarButton(
 			FUnrealClaudeCommands::Get().OpenClaudePanel,
 			LOCTEXT("ClaudeToolbarButton", "Claude"),
-			LOCTEXT("ClaudeToolbarTooltip", "Open Claude Assistant (Ctrl+Shift+C)"),
+			LOCTEXT("ClaudeToolbarTooltip", "Abrir o Martins Unreal Claude"),
 			FSlateIcon(FAppStyle::GetAppStyleSetName(), "Icons.Help")
 		));
 	}

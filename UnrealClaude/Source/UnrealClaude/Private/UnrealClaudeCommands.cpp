@@ -8,7 +8,7 @@ void FUnrealClaudeCommands::RegisterCommands()
 {
 	UI_COMMAND(
 		OpenClaudePanel,
-		"Claude Assistant",
+		"Martins Unreal Claude",
 		"Open the Claude AI Assistant panel for Unreal Engine help",
 		EUserInterfaceActionType::Button,
 		FInputChord()

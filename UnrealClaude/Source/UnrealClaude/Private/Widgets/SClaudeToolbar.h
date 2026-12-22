@@ -20,10 +20,10 @@ struct FClaudeToolbarChoice
 };
 
 /**
- * Toolbar widget for Claude Editor
- * Row 1: title, authentication status and account menu.
- * Row 2: model / effort pickers, new conversation and an overflow menu
- *        (context toggles, refresh, restore, clear, view mode).
+ * Toolbar widget for Claude Editor (single row):
+ * title, authentication status + account menu, new conversation and an overflow menu
+ * (context toggles, refresh, restore, clear, view mode).
+ * Model / effort pickers live in the input composer (see MakeChoicePicker).
  */
 class SClaudeToolbar : public SCompoundWidget
 {
@@ -38,13 +38,9 @@ public:
 		SLATE_ATTRIBUTE(bool, bProjectContextEnabled)
 		SLATE_ATTRIBUTE(bool, bRestoreEnabled)
 		SLATE_ATTRIBUTE(bool, bSelectionMode)
-		SLATE_ATTRIBUTE(FString, SelectedModel)
-		SLATE_ATTRIBUTE(FString, SelectedEffort)
 		SLATE_EVENT(FOnCheckboxChanged, OnEngineContextChanged)
 		SLATE_EVENT(FOnCheckboxChanged, OnProjectContextChanged)
 		SLATE_EVENT(FOnCheckboxChanged, OnSelectionModeChanged)
-		SLATE_EVENT(FOnToolbarChoiceChanged, OnModelChanged)
-		SLATE_EVENT(FOnToolbarChoiceChanged, OnEffortChanged)
 		SLATE_EVENT(FOnToolbarAction, OnRefreshContext)
 		SLATE_EVENT(FOnToolbarAction, OnRestoreSession)
 		SLATE_EVENT(FOnToolbarAction, OnNewSession)
@@ -62,8 +58,11 @@ public:
 	/** Label for a value in a choice list (falls back to the raw value) */
 	static FText GetChoiceLabel(const TArray<FClaudeToolbarChoice>& Choices, const FString& Value);
 
+	/** Compact dropdown ("Modelo: Opus") for a choice list */
+	static TSharedRef<SWidget> MakeChoicePicker(const FText& Caption, const FText& Tooltip, const TArray<FClaudeToolbarChoice>& Choices, TAttribute<FString> Current, FOnToolbarChoiceChanged OnChanged);
+
 private:
-	TSharedRef<SWidget> BuildChoiceMenu(const TArray<FClaudeToolbarChoice>& Choices, TAttribute<FString> Current, FOnToolbarChoiceChanged OnChanged) const;
+	static TSharedRef<SWidget> BuildChoiceMenu(const TArray<FClaudeToolbarChoice>& Choices, TAttribute<FString> Current, FOnToolbarChoiceChanged OnChanged);
 	TSharedRef<SWidget> BuildAuthMenu() const;
 	TSharedRef<SWidget> BuildOverflowMenu() const;
 
@@ -74,14 +73,10 @@ private:
 	TAttribute<bool> bProjectContextEnabled;
 	TAttribute<bool> bRestoreEnabled;
 	TAttribute<bool> bSelectionMode;
-	TAttribute<FString> SelectedModel;
-	TAttribute<FString> SelectedEffort;
 
 	FOnCheckboxChanged OnEngineContextChanged;
 	FOnCheckboxChanged OnProjectContextChanged;
 	FOnCheckboxChanged OnSelectionModeChanged;
-	FOnToolbarChoiceChanged OnModelChanged;
-	FOnToolbarChoiceChanged OnEffortChanged;
 	FOnToolbarAction OnRefreshContext;
 	FOnToolbarAction OnRestoreSession;
 	FOnToolbarAction OnNewSession;

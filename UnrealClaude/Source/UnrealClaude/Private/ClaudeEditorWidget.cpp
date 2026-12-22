@@ -29,10 +29,38 @@
 #include "Widgets/SBoxPanel.h"
 #include "Styling/AppStyle.h"
 #include "Styling/CoreStyle.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/PlatformApplicationMisc.h"
 
 #define LOCTEXT_NAMESPACE "UnrealClaude"
+
+namespace ClaudeChatStyle
+{
+	/** Rounded background for the user's own messages */
+	const FSlateBrush* UserBubbleBrush()
+	{
+		static const FSlateRoundedBoxBrush Brush(FLinearColor(0.16f, 0.16f, 0.20f, 1.0f), 12.0f);
+		return &Brush;
+	}
+
+	/** Outlined pill used for the suggestion chips */
+	const FButtonStyle& ChipButtonStyle()
+	{
+		static const FButtonStyle Style = []()
+		{
+			FButtonStyle Result = FAppStyle::Get().GetWidgetStyle<FButtonStyle>("Button");
+			const FLinearColor Outline(0.26f, 0.26f, 0.30f, 1.0f);
+			Result.SetNormal(FSlateRoundedBoxBrush(FLinearColor(0.09f, 0.09f, 0.1f, 1.0f), 12.0f, Outline, 1.0f))
+				.SetHovered(FSlateRoundedBoxBrush(FLinearColor(0.14f, 0.14f, 0.16f, 1.0f), 12.0f, FLinearColor(0.85f, 0.47f, 0.34f, 1.0f), 1.0f))
+				.SetPressed(FSlateRoundedBoxBrush(FLinearColor(0.07f, 0.07f, 0.08f, 1.0f), 12.0f, Outline, 1.0f))
+				.SetNormalPadding(FMargin(10.0f, 4.0f))
+				.SetPressedPadding(FMargin(10.0f, 5.0f, 10.0f, 3.0f));
+			return Result;
+		}();
+		return Style;
+	}
+}
 
 // ============================================================================
 // SRightClickDragBox
@@ -128,14 +156,6 @@ void SChatMessage::Construct(const FArguments& InArgs)
 	bUseMarkdown = InArgs._bRenderMarkdown && !bIsUser;  // Only render Markdown for Claude messages
 	bSelectionModeAttr = InArgs._bSelectionMode;
 
-	FLinearColor BackgroundColor = bIsUser
-		? FLinearColor(0.13f, 0.13f, 0.18f, 1.0f)  // Dark blue-gray for user
-		: FLinearColor(0.08f, 0.08f, 0.08f, 1.0f);  // Near-black for assistant
-
-	FLinearColor AccentColor = bIsUser
-		? FLinearColor(0.3f, 0.5f, 0.9f, 1.0f)   // Blue accent for user
-		: FLinearColor(0.6f, 0.4f, 0.2f, 1.0f);   // Warm orange accent for Claude
-
 	FLinearColor TextColor = FLinearColor::White;
 	FLinearColor RoleLabelColor = bIsUser
 		? FLinearColor(0.4f, 0.6f, 1.0f)   // Light blue
@@ -162,64 +182,85 @@ void SChatMessage::Construct(const FArguments& InArgs)
 			.AutoWrapText(true);
 	}
 
-	ChildSlot
-	[
-		SNew(SHorizontalBox)
-
-		+ SHorizontalBox::Slot()
-		.AutoWidth()
+	if (bIsUser)
+	{
+		// User: rounded bubble aligned right, copy button underneath (chat-app style)
+		ChildSlot
 		[
-			SNew(SBorder)
-			.BorderImage(FAppStyle::GetBrush("WhiteBrush"))
-			.BorderBackgroundColor(AccentColor)
-			.Padding(FMargin(1.5f, 0.0f))
+			SNew(SHorizontalBox)
+
+			+ SHorizontalBox::Slot()
+			.FillWidth(0.2f)
 			[
 				SNullWidget::NullWidget
 			]
-		]
 
-		+ SHorizontalBox::Slot()
-		.FillWidth(1.0f)
-		[
-			SNew(SBorder)
-			.BorderImage(FAppStyle::GetBrush("ToolPanel.DarkGroupBorder"))
-			.BorderBackgroundColor(BackgroundColor)
-			.Padding(FMargin(12.0f, 8.0f, 10.0f, 8.0f))
+			+ SHorizontalBox::Slot()
+			.FillWidth(0.8f)
+			.HAlign(HAlign_Right)
 			[
 				SNew(SVerticalBox)
 
 				+ SVerticalBox::Slot()
 				.AutoHeight()
-				.Padding(0, 0, 0, 6)
+				.HAlign(HAlign_Right)
 				[
-					SNew(SHorizontalBox)
-
-					+ SHorizontalBox::Slot()
-					.FillWidth(1.0f)
-					.VAlign(VAlign_Center)
+					SNew(SBorder)
+					.BorderImage(ClaudeChatStyle::UserBubbleBrush())
+					.Padding(FMargin(14.0f, 9.0f))
 					[
-						SNew(STextBlock)
-						.Text(FText::FromString(RoleLabel))
-						.TextStyle(FAppStyle::Get(), "SmallText")
-						.ColorAndOpacity(FSlateColor(RoleLabelColor))
-					]
-
-					// Per-message copy button (on both user and Claude messages)
-					+ SHorizontalBox::Slot()
-					.AutoWidth()
-					.VAlign(VAlign_Center)
-					[
-						SNew(SCopyButton)
-						.OnGetText_Lambda([Message]() { return Message; })
+						ContentWidget.ToSharedRef()
 					]
 				]
 
 				+ SVerticalBox::Slot()
 				.AutoHeight()
+				.HAlign(HAlign_Right)
+				.Padding(0.0f, 2.0f, 4.0f, 0.0f)
 				[
-					ContentWidget.ToSharedRef()
+					SNew(SCopyButton)
+					.OnGetText_Lambda([Message]() { return Message; })
 				]
 			]
+		];
+		return;
+	}
+
+	// Claude: no bubble, content sits on the panel background like modern chat UIs
+	ChildSlot
+	[
+		SNew(SVerticalBox)
+
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.Padding(0, 0, 0, 4)
+		[
+			SNew(SHorizontalBox)
+
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.0f)
+			.VAlign(VAlign_Center)
+			[
+				SNew(STextBlock)
+				.Text(FText::FromString(FString::Printf(TEXT("✦ %s"), *RoleLabel)))
+				.TextStyle(FAppStyle::Get(), "SmallText")
+				.ColorAndOpacity(FSlateColor(RoleLabelColor))
+			]
+
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			[
+				SNew(SCopyButton)
+				.OnGetText_Lambda([Message]() { return Message; })
+			]
+		]
+
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.Padding(2.0f, 0.0f, 8.0f, 0.0f)
+		[
+			ContentWidget.ToSharedRef()
 		]
 	];
 }
@@ -323,20 +364,14 @@ void SClaudeEditorWidget::Construct(const FArguments& InArgs)
 
 		+ SVerticalBox::Slot()
 		.AutoHeight()
-		[
-			SNew(SSeparator)
-		]
-
-		+ SVerticalBox::Slot()
-		.AutoHeight()
-		.Padding(8.0f, 6.0f, 8.0f, 0.0f)
+		.Padding(12.0f, 6.0f, 12.0f, 0.0f)
 		[
 			BuildSuggestions()
 		]
 
 		+ SVerticalBox::Slot()
 		.AutoHeight()
-		.Padding(8.0f)
+		.Padding(12.0f, 6.0f, 12.0f, 8.0f)
 		[
 			BuildInputArea()
 		]
@@ -354,11 +389,11 @@ void SClaudeEditorWidget::Construct(const FArguments& InArgs)
 	}
 	else
 	{
-		FString WelcomeMessage = TEXT("👋 Bem-vindo ao Unreal Claude!\n\nPosso ajudar no seu projeto Unreal Engine com:\n• Código C++ e boas práticas\n• Blueprints e Animation Blueprints\n• Sistemas da engine (Nanite, Lumen, GAS, etc.)\n• Depuração e otimização\n\n");
+		FString WelcomeMessage = TEXT("👋 Bem-vindo ao Martins Unreal Claude!\n\nPosso ajudar no seu projeto Unreal Engine com:\n• Código C++ e boas práticas\n• Blueprints e Animation Blueprints\n• Sistemas da engine (Nanite, Lumen, GAS, etc.)\n• Depuração e otimização\n\n");
 
 		WelcomeMessage += GenerateMCPStatusMessage();
 
-		WelcomeMessage += TEXT("\nEscolha o modelo no topo, escreva sua pergunta abaixo e pressione Enter.");
+		WelcomeMessage += TEXT("\nEscolha o modelo na caixa de mensagem abaixo, escreva sua pergunta e pressione Enter.");
 		AddMessage(WelcomeMessage, false);
 	}
 }
@@ -475,8 +510,7 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildSuggestions()
 		WrapBox->AddSlot()
 		[
 			SNew(SButton)
-			.ButtonStyle(FAppStyle::Get(), "SimpleButton")
-			.ContentPadding(FMargin(8.0f, 3.0f))
+			.ButtonStyle(&ClaudeChatStyle::ChipButtonStyle())
 			.ToolTipText(LOCTEXT("SuggestionTip", "Preencher a caixa de mensagem com esta sugestão"))
 			.OnClicked_Lambda([this, Suggestion]()
 			{
@@ -521,19 +555,6 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildToolbar()
 		.bProjectContextEnabled_Lambda([this]() { return bIncludeProjectContext; })
 		.bRestoreEnabled_Lambda([this]() { return FClaudeCodeSubsystem::Get().HasSavedSession(); })
 		.bSelectionMode_Lambda([this]() { return bSelectionMode; })
-		.SelectedModel_Lambda([this]() { return SelectedModel; })
-		.SelectedEffort_Lambda([this]() { return SelectedEffort; })
-		.OnModelChanged_Lambda([this](const FString& Model)
-			{
-				SelectedModel = Model;
-				ActiveModelName.Empty();  // Shown again once the CLI reports the resolved name
-				SavePreferences();
-			})
-		.OnEffortChanged_Lambda([this](const FString& Effort)
-			{
-				SelectedEffort = Effort;
-				SavePreferences();
-			})
 		.OnEngineContextChanged_Lambda([this](bool bEnabled) { bIncludeEngineContext = bEnabled; })
 		.OnProjectContextChanged_Lambda([this](bool bEnabled) { bIncludeProjectContext = bEnabled; })
 		.OnSelectionModeChanged_Lambda([this](bool bEnabled) {
@@ -571,11 +592,51 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildChatArea()
 
 TSharedRef<SWidget> SClaudeEditorWidget::BuildInputArea()
 {
+	FOnToolbarChoiceChanged OnModelChanged = FOnToolbarChoiceChanged::CreateLambda([this](const FString& Model)
+	{
+		SelectedModel = Model;
+		ActiveModelName.Empty();  // Shown again once the CLI reports the resolved name
+		SavePreferences();
+	});
+	FOnToolbarChoiceChanged OnEffortChanged = FOnToolbarChoiceChanged::CreateLambda([this](const FString& Effort)
+	{
+		SelectedEffort = Effort;
+		SavePreferences();
+	});
+
 	SAssignNew(InputArea, SClaudeInputArea)
 		.bIsWaiting_Lambda([this]() { return bIsWaitingForResponse; })
 		.OnSend_Lambda([this]() { SendMessage(); })
 		.OnCancel_Lambda([this]() { CancelRequest(); })
-		.OnTextChanged_Lambda([this](const FString& Text) { CurrentInputText = Text; });
+		.OnTextChanged_Lambda([this](const FString& Text) { CurrentInputText = Text; })
+		.FooterContent()
+		[
+			// Model / effort pickers sit inside the composer, like in claude.ai
+			SNew(SHorizontalBox)
+
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			[
+				SClaudeToolbar::MakeChoicePicker(
+					LOCTEXT("ModelLabel", "Modelo"),
+					LOCTEXT("ModelPickerTip", "Modelo do Claude usado nas próximas mensagens (--model)"),
+					SClaudeToolbar::GetModelChoices(),
+					TAttribute<FString>::CreateLambda([this]() { return SelectedModel; }),
+					OnModelChanged)
+			]
+
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.Padding(2.0f, 0.0f, 0.0f, 0.0f)
+			[
+				SClaudeToolbar::MakeChoicePicker(
+					LOCTEXT("EffortLabel", "Esforço"),
+					LOCTEXT("EffortPickerTip", "Quanto o Claude raciocina antes de responder (--effort)"),
+					SClaudeToolbar::GetEffortChoices(),
+					TAttribute<FString>::CreateLambda([this]() { return SelectedEffort; }),
+					OnEffortChanged)
+			]
+		];
 
 	return InputArea.ToSharedRef();
 }
@@ -645,14 +706,14 @@ void SClaudeEditorWidget::AddMessage(const FString& Message, bool bIsUser)
 			.AutoHeight()
 			.Padding(FMargin(8.0f, 2.0f))
 			[
-				SNew(SSeparator)
-				.ColorAndOpacity(FLinearColor(0.15f, 0.15f, 0.15f, 0.5f))
+				SNew(SSpacer)
+				.Size(FVector2D(1.0f, 6.0f))
 			];
 		}
 
 		ChatMessagesBox->AddSlot()
 		.AutoHeight()
-		.Padding(FMargin(4.0f, 6.0f, 4.0f, 6.0f))
+		.Padding(FMargin(10.0f, 6.0f, 6.0f, 6.0f))
 		[
 			SNew(SChatMessage)
 			.Message(Message)
@@ -691,14 +752,14 @@ void SClaudeEditorWidget::RebuildChatMessages()
 			.AutoHeight()
 			.Padding(FMargin(8.0f, 2.0f))
 			[
-				SNew(SSeparator)
-				.ColorAndOpacity(FLinearColor(0.15f, 0.15f, 0.15f, 0.5f))
+				SNew(SSpacer)
+				.Size(FVector2D(1.0f, 6.0f))
 			];
 		}
 
 		ChatMessagesBox->AddSlot()
 		.AutoHeight()
-		.Padding(FMargin(4.0f, 6.0f, 4.0f, 6.0f))
+		.Padding(FMargin(10.0f, 6.0f, 6.0f, 6.0f))
 		[
 			SNew(SChatMessage)
 			.Message(Message)
@@ -1081,8 +1142,8 @@ void SClaudeEditorWidget::StartStreamingResponse()
 			.AutoHeight()
 			.Padding(FMargin(8.0f, 2.0f))
 			[
-				SNew(SSeparator)
-				.ColorAndOpacity(FLinearColor(0.15f, 0.15f, 0.15f, 0.5f))
+				SNew(SSpacer)
+				.Size(FVector2D(1.0f, 6.0f))
 			];
 		}
 
@@ -1107,7 +1168,7 @@ void SClaudeEditorWidget::StartStreamingResponse()
 			.VAlign(VAlign_Center)
 			[
 				SAssignNew(StreamingRoleLabel, STextBlock)
-				.Text(FText::FromString(TEXT("Claude")))
+				.Text(FText::FromString(TEXT("✦ Claude")))
 				.TextStyle(FAppStyle::Get(), "SmallText")
 				.ColorAndOpacity(FSlateColor(FLinearColor(0.9f, 0.6f, 0.3f)))
 			]
@@ -1139,36 +1200,12 @@ void SClaudeEditorWidget::StartStreamingResponse()
 		TextSegmentBlocks.Add(StreamingTextBlock);
 		TextSegmentContainers.Add(FirstSegmentContainer);
 
-		// Wrap content box in accent bar + border (matches SChatMessage style)
+		// Claude replies have no bubble (same look as SChatMessage for Claude)
 		ChatMessagesBox->AddSlot()
 		.AutoHeight()
-		.Padding(FMargin(4.0f, 6.0f, 4.0f, 6.0f))
+		.Padding(FMargin(10.0f, 6.0f, 6.0f, 6.0f))
 		[
-			SNew(SHorizontalBox)
-
-			+ SHorizontalBox::Slot()
-			.AutoWidth()
-			[
-				SNew(SBorder)
-				.BorderImage(FAppStyle::GetBrush("WhiteBrush"))
-				.BorderBackgroundColor(FLinearColor(0.6f, 0.4f, 0.2f, 1.0f))
-				.Padding(FMargin(1.5f, 0.0f))
-				[
-					SNullWidget::NullWidget
-				]
-			]
-
-			+ SHorizontalBox::Slot()
-			.FillWidth(1.0f)
-			[
-				SNew(SBorder)
-				.BorderImage(FAppStyle::GetBrush("ToolPanel.DarkGroupBorder"))
-				.BorderBackgroundColor(FLinearColor(0.08f, 0.08f, 0.08f, 1.0f))
-				.Padding(FMargin(12.0f, 8.0f, 10.0f, 8.0f))
-				[
-					StreamingContentBox.ToSharedRef()
-				]
-			]
+			StreamingContentBox.ToSharedRef()
 		];
 		}
 
@@ -1215,7 +1252,7 @@ void SClaudeEditorWidget::OnClaudeStreamEvent(const FClaudeStreamEvent& Event)
 			ActiveModelName = Event.Model;
 			if (StreamingRoleLabel.IsValid())
 			{
-				StreamingRoleLabel->SetText(FText::FromString(FString::Printf(TEXT("Claude · %s"), *Event.Model)));
+				StreamingRoleLabel->SetText(FText::FromString(FString::Printf(TEXT("✦ Claude · %s"), *Event.Model)));
 			}
 		}
 		break;
@@ -1811,14 +1848,12 @@ FText SClaudeEditorWidget::GetProjectContextSummary() const
 
 FString SClaudeEditorWidget::GenerateMCPStatusMessage() const
 {
-	FString StatusMessage = TEXT("─────────────────────────────────\n");
-	StatusMessage += TEXT("MCP Tool Status:\n");
+	FString StatusMessage = TEXT("**Ferramentas do editor (MCP):** ");
 
 	// Check module availability first to avoid race conditions during startup
 	if (!FUnrealClaudeModule::IsAvailable())
 	{
-		StatusMessage += TEXT("❌ MCP Server: MODULE NOT LOADED\n");
-		StatusMessage += TEXT("─────────────────────────────────");
+		StatusMessage += TEXT("❌ módulo não carregado\n");
 		return StatusMessage;
 	}
 
@@ -1826,21 +1861,19 @@ FString SClaudeEditorWidget::GenerateMCPStatusMessage() const
 
 	if (!MCPServer.IsValid() || !MCPServer->IsRunning())
 	{
-		StatusMessage += TEXT("❌ MCP Server: NOT RUNNING\n\n");
-		StatusMessage += TEXT("⚠️ MCP tools are unavailable.\n\n");
-		StatusMessage += TEXT("Troubleshooting:\n");
-		StatusMessage += TEXT("  • Check Output Log for MCP errors\n");
-		StatusMessage += TEXT("  • Run: npm install in Resources/mcp-bridge\n");
-		StatusMessage += FString::Printf(TEXT("  • Verify port %d is available\n"), UnrealClaudeConstants::MCPServer::DefaultPort);
-		StatusMessage += TEXT("─────────────────────────────────");
+		StatusMessage += TEXT("❌ servidor MCP parado\n\n");
+		StatusMessage += TEXT("⚠️ As ferramentas do editor estão indisponíveis.\n\n");
+		StatusMessage += TEXT("Como resolver:\n");
+		StatusMessage += TEXT("  • Veja erros de MCP no Output Log\n");
+		StatusMessage += TEXT("  • Rode: npm install em Resources/mcp-bridge\n");
+		StatusMessage += FString::Printf(TEXT("  • Verifique se a porta %d está livre\n"), UnrealClaudeConstants::MCPServer::DefaultPort);
 		return StatusMessage;
 	}
 
 	TSharedPtr<FMCPToolRegistry> ToolRegistry = MCPServer->GetToolRegistry();
 	if (!ToolRegistry.IsValid())
 	{
-		StatusMessage += TEXT("❌ Tool Registry: NOT INITIALIZED\n");
-		StatusMessage += TEXT("─────────────────────────────────");
+		StatusMessage += TEXT("❌ registro de ferramentas não inicializado\n");
 		return StatusMessage;
 	}
 
@@ -1876,20 +1909,19 @@ FString SClaudeEditorWidget::GenerateMCPStatusMessage() const
 		// tools + the unreal_ue mega-router + 2 bridge helpers = 15). The other 13 backend
 		// handlers are routed through unreal_ue (7 mega tools) or hidden infrastructure
 		// (9: task_*, execute_script, cleanup_scripts, get_script_history, run_console_command).
-		StatusMessage += FString::Printf(TEXT("  ✓ All 15 user-visible tools available (%d backend handlers, 7 routed via unreal_ue, 9 hidden infrastructure)\n"), AvailableCount);
+		StatusMessage += FString::Printf(TEXT("✓ todas disponíveis (%d)\n"), AvailableCount);
 	}
 	else
 	{
-		StatusMessage += FString::Printf(TEXT("  ⚠️ %d/%d backend handlers available (15 user-visible when healthy)\n"), AvailableCount, ExpectedTools.Num());
-		StatusMessage += TEXT("\n⚠️ Missing tools:\n");
+		StatusMessage += FString::Printf(TEXT("⚠️ %d de %d disponíveis\n"), AvailableCount, ExpectedTools.Num());
+		StatusMessage += TEXT("\nFaltando:\n");
 		for (const FString& ToolName : MissingTools)
 		{
 			StatusMessage += FString::Printf(TEXT("  ✗ %s\n"), *ToolName);
 		}
-		StatusMessage += TEXT("\nCheck Output Log for details.\n");
+		StatusMessage += TEXT("\nVeja o Output Log para detalhes.\n");
 	}
 
-	StatusMessage += TEXT("─────────────────────────────────");
 
 	return StatusMessage;
 }

@@ -10,6 +10,7 @@
 class SMultiLineEditableTextBox;
 class SHorizontalBox;
 class SScrollBox;
+class SButton;
 
 DECLARE_DELEGATE(FOnInputAction)
 DECLARE_DELEGATE_OneParam(FOnTextChangedEvent, const FString&)
@@ -17,7 +18,8 @@ DECLARE_DELEGATE_OneParam(FOnImagesChanged, const TArray<FString>&)
 
 /**
  * Input area widget for Claude Editor
- * Handles multi-line text input with paste, send/cancel buttons, and multi-image attachment
+ * Chat-style composer: a rounded box holding the multi-line input, image thumbnails and a footer
+ * (paste, caller-provided pickers, send/cancel), with a keyboard hint line underneath
  */
 class SClaudeInputArea : public SCompoundWidget
 {
@@ -30,6 +32,8 @@ public:
 		SLATE_EVENT(FOnInputAction, OnCancel)
 		SLATE_EVENT(FOnTextChangedEvent, OnTextChanged)
 		SLATE_EVENT(FOnImagesChanged, OnImagesChanged)
+		/** Extra controls shown in the composer footer, left of the send button (e.g. model pickers) */
+		SLATE_NAMED_SLOT(FArguments, FooterContent)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
@@ -92,12 +96,22 @@ private:
 	/** Rebuild the horizontal thumbnail strip from current attached images */
 	void RebuildImagePreviewStrip();
 
+	/** Composer frame brush (outline highlights while the input has focus) */
+	const FSlateBrush* GetComposerBrush() const;
+
+	/** Swap the send button between the orange "Enviar" and gray "Parar" styles */
+	EActiveTimerReturnType SyncSendButtonStyle(double InCurrentTime, float InDeltaTime);
+
 	/** Create a dynamic image brush from a PNG file on disk */
 	TSharedPtr<FSlateDynamicImageBrush> CreateThumbnailBrush(const FString& FilePath) const;
 
 private:
 	TSharedPtr<SMultiLineEditableTextBox> InputTextBox;
 	FString CurrentInputText;
+
+	/** Send / stop button (style follows bIsWaiting) */
+	TSharedPtr<SButton> SendButton;
+	bool bSendButtonShowsStop = false;
 
 	/** Attached image file paths (up to MaxImagesPerMessage) */
 	TArray<FString> AttachedImagePaths;

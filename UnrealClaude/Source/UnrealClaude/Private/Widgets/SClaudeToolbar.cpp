@@ -58,173 +58,99 @@ void SClaudeToolbar::Construct(const FArguments& InArgs)
 	bProjectContextEnabled = InArgs._bProjectContextEnabled;
 	bRestoreEnabled = InArgs._bRestoreEnabled;
 	bSelectionMode = InArgs._bSelectionMode;
-	SelectedModel = InArgs._SelectedModel;
-	SelectedEffort = InArgs._SelectedEffort;
 	OnEngineContextChanged = InArgs._OnEngineContextChanged;
 	OnProjectContextChanged = InArgs._OnProjectContextChanged;
 	OnSelectionModeChanged = InArgs._OnSelectionModeChanged;
-	OnModelChanged = InArgs._OnModelChanged;
-	OnEffortChanged = InArgs._OnEffortChanged;
 	OnRefreshContext = InArgs._OnRefreshContext;
 	OnRestoreSession = InArgs._OnRestoreSession;
 	OnNewSession = InArgs._OnNewSession;
 	OnClear = InArgs._OnClear;
 
-	const FSlateColor MutedColor(FLinearColor(0.55f, 0.55f, 0.6f));
-
 	ChildSlot
 	[
 		SNew(SBorder)
 		.BorderImage(FAppStyle::GetBrush("ToolPanel.GroupBorder"))
-		.Padding(FMargin(8.0f, 4.0f))
+		.Padding(FMargin(10.0f, 6.0f))
 		[
-			SNew(SVerticalBox)
+			SNew(SHorizontalBox)
 
-			// ---------------- Row 1: title + account ----------------
-			+ SVerticalBox::Slot()
-			.AutoHeight()
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
 			[
-				SNew(SHorizontalBox)
+				SNew(STextBlock)
+				.Text(LOCTEXT("Title", "Martins Unreal Claude"))
+				.TextStyle(FAppStyle::Get(), "LargeText")
+			]
 
-				+ SHorizontalBox::Slot()
-				.AutoWidth()
-				.VAlign(VAlign_Center)
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.0f)
+			[
+				SNullWidget::NullWidget
+			]
+
+			// Auth status badge
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(8.0f, 0.0f, 6.0f, 0.0f)
+			[
+				SNew(STextBlock)
+				.Text(this, &SClaudeToolbar::GetAuthBadgeText)
+				.ColorAndOpacity(this, &SClaudeToolbar::GetAuthBadgeColor)
+				.OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+				.ToolTipText_Lambda([]()
+				{
+					const FClaudeAuthStatus& Status = FClaudeAuthManager::Get().GetStatus();
+					return Status.Error.IsEmpty()
+						? LOCTEXT("AuthBadgeTip", "Status de autenticação do Claude Code (claude auth status)")
+						: FText::FromString(Status.Error);
+				})
+			]
+
+			// Account menu (Entrar / Conta)
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			[
+				SNew(SComboButton)
+				.OnGetMenuContent(this, &SClaudeToolbar::BuildAuthMenu)
+				.ToolTipText(LOCTEXT("AuthMenuTip", "Entrar, trocar de conta ou sair do Claude Code"))
+				.ButtonContent()
 				[
 					SNew(STextBlock)
-					.Text(LOCTEXT("Title", "Claude Assistant"))
-					.TextStyle(FAppStyle::Get(), "LargeText")
-				]
-
-				+ SHorizontalBox::Slot()
-				.FillWidth(1.0f)
-				[
-					SNullWidget::NullWidget
-				]
-
-				// Auth status badge
-				+ SHorizontalBox::Slot()
-				.AutoWidth()
-				.VAlign(VAlign_Center)
-				.Padding(8.0f, 0.0f, 6.0f, 0.0f)
-				[
-					SNew(STextBlock)
-					.Text(this, &SClaudeToolbar::GetAuthBadgeText)
-					.ColorAndOpacity(this, &SClaudeToolbar::GetAuthBadgeColor)
-					.ToolTipText_Lambda([]()
+					.Text_Lambda([]()
 					{
-						const FClaudeAuthStatus& Status = FClaudeAuthManager::Get().GetStatus();
-						return Status.Error.IsEmpty()
-							? LOCTEXT("AuthBadgeTip", "Status de autenticação do Claude Code (claude auth status)")
-							: FText::FromString(Status.Error);
+						return FClaudeAuthManager::Get().GetStatus().bLoggedIn
+							? LOCTEXT("AccountButton", "Conta")
+							: LOCTEXT("LoginButton", "Entrar");
 					})
-				]
-
-				// Account menu (Entrar / Conta)
-				+ SHorizontalBox::Slot()
-				.AutoWidth()
-				.VAlign(VAlign_Center)
-				[
-					SNew(SComboButton)
-					.OnGetMenuContent(this, &SClaudeToolbar::BuildAuthMenu)
-					.ToolTipText(LOCTEXT("AuthMenuTip", "Entrar, trocar de conta ou sair do Claude Code"))
-					.ButtonContent()
-					[
-						SNew(STextBlock)
-						.Text_Lambda([]()
-						{
-							return FClaudeAuthManager::Get().GetStatus().bLoggedIn
-								? LOCTEXT("AccountButton", "Conta")
-								: LOCTEXT("LoginButton", "Entrar");
-						})
-					]
 				]
 			]
 
-			// ---------------- Row 2: model / effort / session ----------------
-			+ SVerticalBox::Slot()
-			.AutoHeight()
-			.Padding(0.0f, 4.0f, 0.0f, 0.0f)
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(6.0f, 0.0f, 4.0f, 0.0f)
 			[
-				SNew(SHorizontalBox)
+				SNew(SButton)
+				.Text(LOCTEXT("NewSession", "Nova conversa"))
+				.OnClicked_Lambda([this]() { OnNewSession.ExecuteIfBound(); return FReply::Handled(); })
+				.ToolTipText(LOCTEXT("NewSessionTip", "Começar uma nova conversa (limpa o histórico enviado ao Claude)"))
+			]
 
-				+ SHorizontalBox::Slot()
-				.AutoWidth()
-				.VAlign(VAlign_Center)
-				.Padding(0.0f, 0.0f, 4.0f, 0.0f)
+			// Overflow menu: context, session and view options
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			[
+				SNew(SComboButton)
+				.OnGetMenuContent(this, &SClaudeToolbar::BuildOverflowMenu)
+				.ToolTipText(LOCTEXT("MoreTip", "Contexto, sessão e opções de exibição"))
+				.ButtonContent()
 				[
 					SNew(STextBlock)
-					.Text(LOCTEXT("ModelLabel", "Modelo"))
-					.ColorAndOpacity(MutedColor)
-				]
-
-				+ SHorizontalBox::Slot()
-				.AutoWidth()
-				.VAlign(VAlign_Center)
-				[
-					SNew(SComboButton)
-					.OnGetMenuContent_Lambda([this]() { return BuildChoiceMenu(GetModelChoices(), SelectedModel, OnModelChanged); })
-					.ToolTipText(LOCTEXT("ModelPickerTip", "Modelo do Claude usado nas próximas mensagens (--model)"))
-					.ButtonContent()
-					[
-						SNew(STextBlock)
-						.Text_Lambda([this]() { return GetChoiceLabel(GetModelChoices(), SelectedModel.Get()); })
-					]
-				]
-
-				+ SHorizontalBox::Slot()
-				.AutoWidth()
-				.VAlign(VAlign_Center)
-				.Padding(10.0f, 0.0f, 4.0f, 0.0f)
-				[
-					SNew(STextBlock)
-					.Text(LOCTEXT("EffortLabel", "Esforço"))
-					.ColorAndOpacity(MutedColor)
-				]
-
-				+ SHorizontalBox::Slot()
-				.AutoWidth()
-				.VAlign(VAlign_Center)
-				[
-					SNew(SComboButton)
-					.OnGetMenuContent_Lambda([this]() { return BuildChoiceMenu(GetEffortChoices(), SelectedEffort, OnEffortChanged); })
-					.ToolTipText(LOCTEXT("EffortPickerTip", "Quanto o Claude raciocina antes de responder (--effort)"))
-					.ButtonContent()
-					[
-						SNew(STextBlock)
-						.Text_Lambda([this]() { return GetChoiceLabel(GetEffortChoices(), SelectedEffort.Get()); })
-					]
-				]
-
-				+ SHorizontalBox::Slot()
-				.FillWidth(1.0f)
-				[
-					SNullWidget::NullWidget
-				]
-
-				+ SHorizontalBox::Slot()
-				.AutoWidth()
-				.VAlign(VAlign_Center)
-				.Padding(4.0f, 0.0f)
-				[
-					SNew(SButton)
-					.Text(LOCTEXT("NewSession", "Nova conversa"))
-					.OnClicked_Lambda([this]() { OnNewSession.ExecuteIfBound(); return FReply::Handled(); })
-					.ToolTipText(LOCTEXT("NewSessionTip", "Começar uma nova conversa (limpa o histórico enviado ao Claude)"))
-				]
-
-				// Overflow menu with everything that used to crowd the single toolbar row
-				+ SHorizontalBox::Slot()
-				.AutoWidth()
-				.VAlign(VAlign_Center)
-				[
-					SNew(SComboButton)
-					.OnGetMenuContent(this, &SClaudeToolbar::BuildOverflowMenu)
-					.ToolTipText(LOCTEXT("MoreTip", "Contexto, sessão e opções de exibição"))
-					.ButtonContent()
-					[
-						SNew(STextBlock)
-						.Text(LOCTEXT("More", "Opções"))
-					]
+					.Text(LOCTEXT("More", "Opções"))
 				]
 			]
 		]
@@ -237,7 +163,30 @@ void SClaudeToolbar::Construct(const FArguments& InArgs)
 	}
 }
 
-TSharedRef<SWidget> SClaudeToolbar::BuildChoiceMenu(const TArray<FClaudeToolbarChoice>& Choices, TAttribute<FString> Current, FOnToolbarChoiceChanged OnChanged) const
+TSharedRef<SWidget> SClaudeToolbar::MakeChoicePicker(const FText& Caption, const FText& Tooltip, const TArray<FClaudeToolbarChoice>& Choices, TAttribute<FString> Current, FOnToolbarChoiceChanged OnChanged)
+{
+	// Choices is a function-static array, so holding a pointer to it in the lambdas is safe
+	const TArray<FClaudeToolbarChoice>* ChoicesPtr = &Choices;
+
+	return SNew(SComboButton)
+		.ButtonStyle(FAppStyle::Get(), "SimpleButton")
+		.ContentPadding(FMargin(6.0f, 2.0f))
+		.HasDownArrow(true)
+		.ToolTipText(Tooltip)
+		.OnGetMenuContent_Lambda([ChoicesPtr, Current, OnChanged]() { return BuildChoiceMenu(*ChoicesPtr, Current, OnChanged); })
+		.ButtonContent()
+		[
+			SNew(STextBlock)
+			.TextStyle(FAppStyle::Get(), "SmallText")
+			.ColorAndOpacity(FSlateColor(FLinearColor(0.7f, 0.7f, 0.75f)))
+			.Text_Lambda([Caption, ChoicesPtr, Current]()
+			{
+				return FText::Format(LOCTEXT("PickerCaption", "{0}: {1}"), Caption, GetChoiceLabel(*ChoicesPtr, Current.Get()));
+			})
+		];
+}
+
+TSharedRef<SWidget> SClaudeToolbar::BuildChoiceMenu(const TArray<FClaudeToolbarChoice>& Choices, TAttribute<FString> Current, FOnToolbarChoiceChanged OnChanged)
 {
 	FMenuBuilder MenuBuilder(true, nullptr);
 	for (const FClaudeToolbarChoice& Choice : Choices)

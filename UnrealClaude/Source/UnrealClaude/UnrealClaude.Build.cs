@@ -41,6 +41,8 @@ public class UnrealClaude : ModuleRules
 			{
 				// Project Settings -> Plugins -> Unreal Claude (UUnrealClaudeSettings)
 				"DeveloperSettings",
+				// Docking the chat tab into the Level Editor layout (LevelEditorTabIds)
+				"LevelEditor",
 				"Json",
 				"JsonUtilities",
 				"HTTP",
