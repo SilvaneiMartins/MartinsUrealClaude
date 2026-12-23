@@ -11,7 +11,7 @@ Marque com `[x]` quando implementar.
 
 ## 1. Chat e caixa de mensagem
 
-- [ ] 🔴 **P — Atalho Ctrl+Shift+C de verdade.** O tooltip anuncia o atalho, mas nenhum chord está registrado em `FUnrealClaudeCommands`. Registrar com `FInputChord(EKeys::C, EModifierKey::Control | EModifierKey::Shift)` e mapear na `LevelEditorModule.GetGlobalLevelEditorActions()`.
+- [x] 🔴 **P — Atalho para abrir o painel.** Registrado como `Ctrl+Shift+Y` em `FUnrealClaudeCommands` (o `Ctrl+Shift+C` já é usado pela Unreal no viewport, no Details e no Content Browser). Pode ser trocado em Editor Preferences → Keyboard Shortcuts.
 - [ ] 🔴 **M — Arrastar e soltar imagens** na caixa de mensagem (`OnDrop` com `FExternalDragOperation`), além do botão "+ Imagem" e do "Colar".
 - [ ] 🔴 **M — Arrastar assets/atores para o chat.** Soltar um asset do Content Browser ou um ator do Outliner insere uma referência (`/Game/...` ou nome do ator) no texto, como contexto para o Claude.
 - [ ] 🟡 **M — Menções com `@`.** Digitar `@` abre uma lista com atores do nível, assets recentes e Blueprints abertos.

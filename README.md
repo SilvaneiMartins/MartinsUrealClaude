@@ -197,7 +197,7 @@ Para obter instruções completas, consulte [INSTALL_LINUX.md](INSTALL_LINUX.md)
 
 ### Abrir o painel do Claude
 
-No menu do editor, selecione **Tools → Claude Assistant**.
+No menu do editor, selecione **Tools → Martins Unreal Claude**, ou pressione `Ctrl+Shift+Y` em qualquer lugar do Level Editor. O atalho pode ser trocado em **Editor Preferences → Keyboard Shortcuts → Unreal Claude**.
 
 ### Exemplos de solicitações
 

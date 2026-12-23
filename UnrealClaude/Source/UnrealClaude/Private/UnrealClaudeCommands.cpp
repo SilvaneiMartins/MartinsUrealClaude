@@ -11,7 +11,8 @@ void FUnrealClaudeCommands::RegisterCommands()
 		"Martins Unreal Claude",
 		"Open the Claude AI Assistant panel for Unreal Engine help",
 		EUserInterfaceActionType::Button,
-		FInputChord()
+		// Ctrl+Shift+C is taken by the engine (viewport pilot camera, Details collapse all, Content Browser copy path)
+		FInputChord(EModifierKey::Control | EModifierKey::Shift, EKeys::Y)
 	);
 
 	UI_COMMAND(
