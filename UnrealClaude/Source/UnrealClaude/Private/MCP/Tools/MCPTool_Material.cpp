@@ -253,6 +253,8 @@ FMCPToolResult FMCPTool_Material::ExecuteSetMaterialParameters(const TSharedRef<
 		return WithWarnings(FMCPToolResult::Error(TEXT("Missing required parameter: parameters")));
 	}
 
+	MatInst->Modify();
+
 	FString ParamError;
 	if (!ApplyParametersFromJson(MatInst, *ParamsObj, ParamError))
 	{
@@ -329,6 +331,7 @@ FMCPToolResult FMCPTool_Material::ExecuteSetSkeletalMeshMaterial(const TSharedRe
 		? Materials[MaterialSlot].MaterialInterface->GetName()
 		: TEXT("None");
 
+	SkeletalMesh->Modify();
 	Materials[MaterialSlot].MaterialInterface = Material;
 
 	SkeletalMesh->PostEditChange();
@@ -412,6 +415,7 @@ FMCPToolResult FMCPTool_Material::ExecuteSetActorMaterial(const TSharedRef<FJson
 	FString OldMaterialName = OldMaterial ? OldMaterial->GetName() : TEXT("None");
 
 	// SetMaterial creates a per-instance runtime override; does not edit the asset
+	MeshComp->Modify();
 	MeshComp->SetMaterial(MaterialSlot, Material);
 
 	MarkActorDirty(Actor);

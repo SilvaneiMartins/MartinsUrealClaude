@@ -250,6 +250,15 @@ O UnrealClaude coleta automaticamente informações sobre:
 - Assets recentes
 - Instruções personalizadas em `CLAUDE.md`
 
+### Desfazer o que o Claude fez
+
+Tudo o que o Claude altera no editor durante uma resposta do chat (criar, mover ou excluir atores, mudar propriedades, materiais e assets) vira **um único passo de desfazer**. Um `Ctrl+Z` desfaz a resposta inteira, e o histórico em **Edit → Undo History** mostra a entrada como `Claude: <sua pergunta>`.
+
+- Respostas que só consultam o projeto não criam entrada de desfazer.
+- Fora do painel (Quick Ask ou outro cliente MCP), cada ferramenta vira um passo separado.
+- Abrir outro nível apaga o histórico de desfazer da Unreal, como acontece normalmente no editor.
+- Enquanto o Claude está respondendo, o `Ctrl+Z` fica bloqueado, e o que você alterar no editor nesse intervalo entra no mesmo passo.
+
 ### Execução de scripts
 
 O Claude pode escrever e executar scripts Python, comandos de console e scripts do Editor Utility, além de compilar C++ por meio do Live Coding. Cada execução depende de uma **caixa de diálogo de permissão**, negada por padrão. Consulte **Aprovação automática da execução de scripts** em [Configuração](#configuração).

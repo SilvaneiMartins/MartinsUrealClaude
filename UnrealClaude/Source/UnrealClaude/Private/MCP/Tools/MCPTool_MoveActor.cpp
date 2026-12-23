@@ -7,6 +7,7 @@
 #include "Editor.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
+#include "Components/SceneComponent.h"
 #include "EngineUtils.h"
 
 FMCPToolResult FMCPTool_MoveActor::Execute(const TSharedRef<FJsonObject>& Params)
@@ -35,6 +36,13 @@ FMCPToolResult FMCPTool_MoveActor::Execute(const TSharedRef<FJsonObject>& Params
 	FVector CurrentScale = Actor->GetActorScale3D();
 
 	bool bRelative = ExtractOptionalBool(Params, TEXT("relative"), false);
+
+	// Record the actor and its root component in the active undo transaction
+	Actor->Modify();
+	if (USceneComponent* Root = Actor->GetRootComponent())
+	{
+		Root->Modify();
+	}
 
 	FVector NewLocation = CurrentLocation;
 	bool bLocationChanged = ExtractVectorComponents(Params, TEXT("location"), NewLocation, bRelative);

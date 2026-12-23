@@ -531,6 +531,9 @@ bool FMCPTool_Asset::SetPropertyFromJson(UObject* Object, const FString& Propert
 		return false;
 	}
 
+	// Record the object in the active undo transaction before changing it
+	TargetObject->Modify();
+
 	void* ValuePtr = Property->ContainerPtrToValuePtr<void>(TargetObject);
 
 	if (FObjectProperty* ObjProp = CastField<FObjectProperty>(Property))

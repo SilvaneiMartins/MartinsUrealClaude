@@ -97,7 +97,8 @@ FMCPToolResult FMCPTool_DeleteActors::Execute(const TSharedRef<FJsonObject>& Par
 	{
 		if (Actor && IsValid(Actor))
 		{
-			World->EditorDestroyActor(Actor, false);
+			// Modify the level so the deletion can be undone
+			World->EditorDestroyActor(Actor, true);
 		}
 	}
 

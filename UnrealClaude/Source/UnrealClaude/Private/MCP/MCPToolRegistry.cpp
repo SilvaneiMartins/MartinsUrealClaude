@@ -4,6 +4,7 @@
 #include "MCPTaskQueue.h"
 #include "UnrealClaudeModule.h"
 #include "UnrealClaudeConstants.h"
+#include "ClaudeUndoGroup.h"
 #include "Containers/Ticker.h"
 
 #include "Tools/MCPTool_SpawnActor.h"
@@ -180,6 +181,13 @@ TArray<FMCPToolInfo> FMCPToolRegistry::GetAllTools() const
 	return CachedToolInfo;
 }
 
+/** Run a tool on the game thread inside the undo transaction for its changes */
+static FMCPToolResult ExecuteWithUndo(IMCPTool& Tool, const FString& ToolName, const TSharedRef<FJsonObject>& Params)
+{
+	FClaudeUndoGroup::FToolScope UndoScope(ToolName, Tool.GetInfo().Annotations.bReadOnlyHint);
+	return Tool.Execute(Params);
+}
+
 FMCPToolResult FMCPToolRegistry::ExecuteTool(const FString& ToolName, const TSharedRef<FJsonObject>& Params)
 {
 	TSharedPtr<IMCPTool>* FoundTool = Tools.Find(ToolName);
@@ -195,7 +203,7 @@ FMCPToolResult FMCPToolRegistry::ExecuteTool(const FString& ToolName, const TSha
 
 	if (IsInGameThread())
 	{
-		Result = (*FoundTool)->Execute(Params);
+		Result = ExecuteWithUndo(**FoundTool, ToolName, Params);
 	}
 	else
 	{
@@ -210,9 +218,9 @@ FMCPToolResult FMCPToolRegistry::ExecuteTool(const FString& ToolName, const TSha
 		// AsyncTask(GameThread) can fire during streaming manager iteration, causing
 		// re-entrancy into LevelRenderAssetManagersLock (assertion crash).
 		FTSTicker::GetCoreTicker().AddTicker(TEXT("MCPTool_Execute"), 0.0f,
-			[SharedResult, FoundTool, Params, CompletionEvent, bTaskCompleted](float) -> bool
+			[SharedResult, FoundTool, ToolName, Params, CompletionEvent, bTaskCompleted](float) -> bool
 		{
-			*SharedResult = (*FoundTool)->Execute(Params);
+			*SharedResult = ExecuteWithUndo(**FoundTool, ToolName, Params);
 			*bTaskCompleted = true;
 			CompletionEvent->Trigger();
 			return false; // One-shot, don't reschedule

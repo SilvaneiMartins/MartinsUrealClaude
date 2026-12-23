@@ -12,6 +12,7 @@
 #include "Widgets/SClaudeToolbar.h"
 #include "Widgets/SClaudeInputArea.h"
 #include "EditorSelectionContext.h"
+#include "ClaudeUndoGroup.h"
 #include "Widgets/SMarkdownWidget.h"
 
 #include "Widgets/Layout/SBox.h"
@@ -571,6 +572,10 @@ SClaudeEditorWidget::~SClaudeEditorWidget()
 {
 	// Cancel any in-flight request so the worker thread can't fire callbacks into a destroyed widget
 	FClaudeCodeSubsystem::Get().CancelCurrentRequest();
+	if (bIsWaitingForResponse)
+	{
+		FClaudeUndoGroup::Get().EndResponse();
+	}
 }
 
 TSharedRef<SWidget> SClaudeEditorWidget::BuildToolbar()
@@ -892,6 +897,9 @@ void SClaudeEditorWidget::SendMessage()
 
 	bIsWaitingForResponse = true;
 
+	// Everything Claude changes in the editor during this response becomes one Ctrl+Z step
+	FClaudeUndoGroup::Get().BeginResponse(DisplayMessage);
+
 	StartStreamingResponse();
 
 	FOnClaudeResponse OnComplete;
@@ -927,6 +935,7 @@ void SClaudeEditorWidget::OnClaudeResponse(const FString& Response, bool bSucces
 	}
 
 	bIsWaitingForResponse = false;
+	FClaudeUndoGroup::Get().EndResponse();
 
 	if (bSuccess)
 	{
@@ -993,6 +1002,7 @@ void SClaudeEditorWidget::CancelRequest()
 	bCancelPending = true;
 	FClaudeCodeSubsystem::Get().CancelCurrentRequest();
 	bIsWaitingForResponse = false;
+	FClaudeUndoGroup::Get().EndResponse();
 
 	// Close the streaming bubble now so it doesn't stay on "Pensando..."
 	if (StreamingContentBox.IsValid())

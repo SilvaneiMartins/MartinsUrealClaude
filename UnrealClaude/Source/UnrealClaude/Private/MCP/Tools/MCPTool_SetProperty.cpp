@@ -451,6 +451,9 @@ bool FMCPTool_SetProperty::SetPropertyFromJson(UObject* Object, const FString& P
 		return false;
 	}
 
+	// Record the object in the active undo transaction before changing it
+	TargetObject->Modify();
+
 	void* ValuePtr = Property->ContainerPtrToValuePtr<void>(TargetObject);
 	bool bPropertySet = false;
 
