@@ -11,6 +11,8 @@ struct UNREALCLAUDE_API FClaudeConversationInfo
 	FString Title;
 	/** Model passed to --model when it was last used (empty = CLI default) */
 	FString Model;
+	/** Subject folder (empty = "Geral") */
+	FString Topic;
 	FDateTime LastUpdated;
 	int32 ExchangeCount = 0;
 };
@@ -70,6 +72,21 @@ public:
 	/** Folder holding the conversation files */
 	static FString GetConversationsDirectory();
 
+	/** Subject folders: the ones created by the user plus any used by a conversation, sorted */
+	TArray<FString> GetTopics() const;
+
+	/** Create an (empty) subject folder */
+	void AddTopic(const FString& Topic);
+
+	/** Remove a subject; its conversations go back to "Geral" */
+	void DeleteTopic(const FString& Topic);
+
+	/** Move a conversation to a subject (empty = "Geral"); works for the current one before it is saved */
+	bool SetConversationTopic(const FString& Id, const FString& Topic);
+
+	/** Subject of the current conversation */
+	const FString& GetCurrentTopic() const { return Topic; }
+
 	/** Get max history size */
 	int32 GetMaxHistorySize() const { return MaxHistorySize; }
 
@@ -83,6 +100,11 @@ private:
 	/** Move the pre-history single session.json into the conversations folder (once) */
 	static void MigrateLegacySession();
 
+	/** Subjects created by the user (kept even while empty), one per line */
+	static FString GetTopicsFilePath();
+	static TArray<FString> LoadTopicList();
+	static void SaveTopicList(const TArray<FString>& Topics);
+
 	TArray<TPair<FString, FString>> ConversationHistory;
 	/** Parallel to ConversationHistory */
 	TArray<FString> DisplayPrompts;
@@ -91,5 +113,6 @@ private:
 	FString CurrentId;
 	FString Title;
 	FString Model;
+	FString Topic;
 	FDateTime CreatedAt;
 };

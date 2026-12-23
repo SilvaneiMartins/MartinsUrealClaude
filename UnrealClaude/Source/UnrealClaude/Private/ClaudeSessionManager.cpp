@@ -110,6 +110,7 @@ void FClaudeSessionManager::ClearHistory()
 	ConversationHistory.Empty();
 	DisplayPrompts.Empty();
 	Title.Empty();
+	Topic.Empty();
 	CurrentId = MakeConversationId();
 	CreatedAt = FDateTime::UtcNow();
 }
@@ -146,6 +147,7 @@ bool FClaudeSessionManager::SaveSession()
 	RootObject->SetStringField(TEXT("id"), CurrentId);
 	RootObject->SetStringField(TEXT("title"), Title);
 	RootObject->SetStringField(TEXT("model"), Model);
+	RootObject->SetStringField(TEXT("topic"), Topic);
 	RootObject->SetStringField(TEXT("created"), CreatedAt.ToIso8601());
 	RootObject->SetStringField(TEXT("last_updated"), FDateTime::UtcNow().ToIso8601());
 
@@ -212,6 +214,7 @@ TArray<FClaudeConversationInfo> FClaudeSessionManager::ListConversations() const
 		Info.Id = FPaths::GetBaseFilename(File);
 		FJsonUtils::GetStringField(Root, TEXT("title"), Info.Title);
 		FJsonUtils::GetStringField(Root, TEXT("model"), Info.Model);
+		FJsonUtils::GetStringField(Root, TEXT("topic"), Info.Topic);
 
 		TArray<TSharedPtr<FJsonValue>> Messages;
 		FJsonUtils::GetArrayField(Root, TEXT("messages"), Messages);
@@ -277,8 +280,10 @@ bool FClaudeSessionManager::LoadConversation(const FString& Id)
 	CurrentId = Id;
 	Title.Empty();
 	Model.Empty();
+	Topic.Empty();
 	FJsonUtils::GetStringField(Root, TEXT("title"), Title);
 	FJsonUtils::GetStringField(Root, TEXT("model"), Model);
+	FJsonUtils::GetStringField(Root, TEXT("topic"), Topic);
 	if (Title.IsEmpty() && ConversationHistory.Num() > 0)
 	{
 		Title = MakeTitle(GetDisplayPrompt(0));
@@ -303,4 +308,110 @@ bool FClaudeSessionManager::DeleteConversation(const FString& Id)
 	}
 	UE_LOG(LogUnrealClaude, Log, TEXT("Conversation %s %s"), *Id, bDeleted ? TEXT("deleted") : TEXT("could not be deleted"));
 	return bDeleted;
+}
+
+FString FClaudeSessionManager::GetTopicsFilePath()
+{
+	// .txt so ListConversations (which reads *.json) never mistakes it for a conversation
+	return FPaths::Combine(GetConversationsDirectory(), TEXT("topics.txt"));
+}
+
+TArray<FString> FClaudeSessionManager::LoadTopicList()
+{
+	TArray<FString> Lines;
+	FFileHelper::LoadFileToStringArray(Lines, *GetTopicsFilePath());
+	TArray<FString> Topics;
+	for (const FString& Line : Lines)
+	{
+		const FString Trimmed = Line.TrimStartAndEnd();
+		if (!Trimmed.IsEmpty())
+		{
+			Topics.AddUnique(Trimmed);
+		}
+	}
+	return Topics;
+}
+
+void FClaudeSessionManager::SaveTopicList(const TArray<FString>& Topics)
+{
+	IFileManager::Get().MakeDirectory(*GetConversationsDirectory(), true);
+	FFileHelper::SaveStringToFile(FString::Join(Topics, TEXT("\n")), *GetTopicsFilePath(), FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
+}
+
+TArray<FString> FClaudeSessionManager::GetTopics() const
+{
+	TArray<FString> Topics = LoadTopicList();
+	for (const FClaudeConversationInfo& Info : ListConversations())
+	{
+		if (!Info.Topic.IsEmpty())
+		{
+			Topics.AddUnique(Info.Topic);
+		}
+	}
+	if (!Topic.IsEmpty())
+	{
+		Topics.AddUnique(Topic);
+	}
+	Topics.Sort([](const FString& A, const FString& B) { return A.Compare(B, ESearchCase::IgnoreCase) < 0; });
+	return Topics;
+}
+
+void FClaudeSessionManager::AddTopic(const FString& NewTopic)
+{
+	const FString Trimmed = NewTopic.TrimStartAndEnd();
+	if (Trimmed.IsEmpty())
+	{
+		return;
+	}
+	TArray<FString> Topics = LoadTopicList();
+	if (!Topics.Contains(Trimmed))
+	{
+		Topics.Add(Trimmed);
+		SaveTopicList(Topics);
+	}
+}
+
+void FClaudeSessionManager::DeleteTopic(const FString& OldTopic)
+{
+	TArray<FString> Topics = LoadTopicList();
+	Topics.Remove(OldTopic);
+	SaveTopicList(Topics);
+
+	for (const FClaudeConversationInfo& Info : ListConversations())
+	{
+		if (Info.Topic == OldTopic)
+		{
+			SetConversationTopic(Info.Id, FString());
+		}
+	}
+	if (Topic == OldTopic)
+	{
+		Topic.Empty();
+	}
+}
+
+bool FClaudeSessionManager::SetConversationTopic(const FString& Id, const FString& NewTopic)
+{
+	const FString Trimmed = NewTopic.TrimStartAndEnd();
+	if (!Trimmed.IsEmpty())
+	{
+		AddTopic(Trimmed);
+	}
+
+	if (Id == CurrentId)
+	{
+		Topic = Trimmed;
+		// A conversation with no messages has no file yet; the topic is written with the first exchange
+		return ConversationHistory.Num() == 0 || SaveSession();
+	}
+
+	// Another conversation: rewrite just the topic field of its file
+	const FString Path = GetConversationFilePath(Id);
+	const TSharedPtr<FJsonObject> Root = LoadJsonFile(Path);
+	if (!Root.IsValid())
+	{
+		return false;
+	}
+	Root->SetStringField(TEXT("topic"), Trimmed);
+	return FFileHelper::SaveStringToFile(FJsonUtils::Stringify(Root, true), *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM);
 }

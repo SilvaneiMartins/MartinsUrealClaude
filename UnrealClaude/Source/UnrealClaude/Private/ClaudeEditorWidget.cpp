@@ -452,6 +452,14 @@ void SClaudeEditorWidget::LoadPreferences()
 		GConfig->GetString(TEXT("UnrealClaude.Chat"), TEXT("Model"), SelectedModel, GEditorPerProjectIni);
 		GConfig->GetString(TEXT("UnrealClaude.Chat"), TEXT("Effort"), SelectedEffort, GEditorPerProjectIni);
 	}
+
+	// A bit larger than the editor's 10pt by default: chat replies are long reads
+	float FontScale = 1.2f;
+	if (GConfig)
+	{
+		GConfig->GetFloat(TEXT("UnrealClaude.Chat"), TEXT("FontScale"), FontScale, GEditorPerProjectIni);
+	}
+	SMarkdownWidget::SetFontScale(FontScale);
 }
 
 void SClaudeEditorWidget::SavePreferences() const
@@ -460,7 +468,25 @@ void SClaudeEditorWidget::SavePreferences() const
 	{
 		GConfig->SetString(TEXT("UnrealClaude.Chat"), TEXT("Model"), *SelectedModel, GEditorPerProjectIni);
 		GConfig->SetString(TEXT("UnrealClaude.Chat"), TEXT("Effort"), *SelectedEffort, GEditorPerProjectIni);
+		GConfig->SetFloat(TEXT("UnrealClaude.Chat"), TEXT("FontScale"), SMarkdownWidget::GetFontScale(), GEditorPerProjectIni);
 		GConfig->Flush(false, GEditorPerProjectIni);
+	}
+}
+
+void SClaudeEditorWidget::ChangeFontScale(int32 Steps)
+{
+	// Rebuilding mid-reply would drop the streaming bubble
+	if (bIsWaitingForResponse)
+	{
+		return;
+	}
+
+	const float OldScale = SMarkdownWidget::GetFontScale();
+	SMarkdownWidget::SetFontScale(FMath::RoundToFloat((OldScale + 0.1f * Steps) * 10.0f) / 10.0f);
+	if (!FMath::IsNearlyEqual(OldScale, SMarkdownWidget::GetFontScale()))
+	{
+		SavePreferences();
+		RebuildChatMessages();
 	}
 }
 
@@ -611,6 +637,9 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildToolbar()
 		.bRestoreEnabled_Lambda([this]() { return FClaudeCodeSubsystem::Get().HasSavedSession(); })
 		.bSelectionMode_Lambda([this]() { return bSelectionMode; })
 		.bCompact_Lambda([this]() { return IsCompact(); })
+		.bFontButtonsEnabled_Lambda([this]() { return !bIsWaitingForResponse; })
+		.OnFontSmaller_Lambda([this]() { ChangeFontScale(-1); })
+		.OnFontLarger_Lambda([this]() { ChangeFontScale(1); })
 		.OnEngineContextChanged_Lambda([this](bool bEnabled) { bIncludeEngineContext = bEnabled; })
 		.OnProjectContextChanged_Lambda([this](bool bEnabled) { bIncludeProjectContext = bEnabled; })
 		.OnSelectionModeChanged_Lambda([this](bool bEnabled) {
@@ -1321,7 +1350,7 @@ void SClaudeEditorWidget::StartStreamingResponse()
 			[
 				SAssignNew(StreamingTextBlock, STextBlock)
 				.Text(FText::FromString(TEXT("Pensando...")))
-				.TextStyle(FAppStyle::Get(), "NormalText")
+				.TextStyle(&SMarkdownWidget::GetNormalTextStyle())
 				.ColorAndOpacity(FSlateColor(FLinearColor::White))
 				.AutoWrapText(true)
 			]
@@ -1930,7 +1959,7 @@ void SClaudeEditorWidget::ParseAndRenderCodeBlocks()
 					[
 						SNew(STextBlock)
 						.Text(FText::FromString(Section.Key))
-						.Font(FCoreStyle::GetDefaultFontStyle("Mono", 9))
+						.Font(FCoreStyle::GetDefaultFontStyle("Mono", SMarkdownWidget::CodeTextSize()))
 						.ColorAndOpacity(FSlateColor(FLinearColor(0.8f, 0.85f, 0.75f)))
 						.AutoWrapText(true)
 					]
@@ -1943,7 +1972,7 @@ void SClaudeEditorWidget::ParseAndRenderCodeBlocks()
 				[
 					SNew(STextBlock)
 					.Text(FText::FromString(Section.Key))
-					.TextStyle(FAppStyle::Get(), "NormalText")
+					.TextStyle(&SMarkdownWidget::GetNormalTextStyle())
 					.ColorAndOpacity(FSlateColor(FLinearColor::White))
 					.AutoWrapText(true)
 				];

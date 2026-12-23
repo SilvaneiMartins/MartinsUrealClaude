@@ -261,6 +261,10 @@ Cada conversa é salva automaticamente em `Saved/UnrealClaude/Conversations/`, u
 - use o **×** para excluir uma conversa, que pede confirmação;
 - **Abrir pasta das conversas** mostra os arquivos no Explorer.
 
+**Assuntos:** para organizar, use **Histórico → + Novo assunto...** (por exemplo Animação, Personagem, UI). A conversa atual vai para o assunto criado, e você pode trocá-la em **Assunto desta conversa**. Com pelo menos um assunto, o Histórico mostra um submenu por assunto, e as conversas sem assunto ficam em **Geral**. **Excluir assunto** devolve as conversas dele para Geral, sem apagar nenhuma. A lista de assuntos fica em `Conversations/topics.txt`.
+
+**Tamanho do texto:** os botões **A−** e **A+** na barra do painel mudam só o texto das respostas do Claude. A escolha fica salva para o projeto.
+
 **Nova conversa** e **Limpar chat** começam uma conversa nova sem apagar as anteriores. **Opções → Restaurar última conversa** reabre a mais recente. Se o projeto tiver o `session.json` das versões antigas, ele é movido automaticamente para o histórico.
 
 ### Contexto do projeto

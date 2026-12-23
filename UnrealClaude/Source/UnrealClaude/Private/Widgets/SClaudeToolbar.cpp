@@ -6,6 +6,9 @@
 #include "ClaudeSubsystem.h"
 #include "ClaudeSessionManager.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Misc/MessageDialog.h"
+#include "Widgets/SWindow.h"
+#include "Widgets/Input/SEditableTextBox.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/FileManager.h"
 #include "Framework/MultiBox/MultiBoxBuilder.h"
@@ -71,6 +74,9 @@ void SClaudeToolbar::Construct(const FArguments& InArgs)
 	OnRefreshContext = InArgs._OnRefreshContext;
 	OnRestoreSession = InArgs._OnRestoreSession;
 	OnNewSession = InArgs._OnNewSession;
+	OnFontSmaller = InArgs._OnFontSmaller;
+	OnFontLarger = InArgs._OnFontLarger;
+	bFontButtonsEnabled = InArgs._bFontButtonsEnabled;
 	OnOpenConversation = InArgs._OnOpenConversation;
 	OnDeleteConversation = InArgs._OnDeleteConversation;
 	OnClear = InArgs._OnClear;
@@ -139,6 +145,31 @@ void SClaudeToolbar::Construct(const FArguments& InArgs)
 							: LOCTEXT("LoginButton", "Entrar");
 					})
 				]
+			]
+
+			// Size of Claude's text
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(6.0f, 0.0f, 0.0f, 0.0f)
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("FontSmaller", "A−"))
+				.IsEnabled_Lambda([this]() { return bFontButtonsEnabled.Get(); })
+				.ToolTipText(LOCTEXT("FontSmallerTip", "Diminuir o texto das respostas do Claude"))
+				.OnClicked_Lambda([this]() { OnFontSmaller.ExecuteIfBound(); return FReply::Handled(); })
+			]
+
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(2.0f, 0.0f, 0.0f, 0.0f)
+			[
+				SNew(SButton)
+				.Text(LOCTEXT("FontLarger", "A+"))
+				.IsEnabled_Lambda([this]() { return bFontButtonsEnabled.Get(); })
+				.ToolTipText(LOCTEXT("FontLargerTip", "Aumentar o texto das respostas do Claude"))
+				.OnClicked_Lambda([this]() { OnFontLarger.ExecuteIfBound(); return FReply::Handled(); })
 			]
 
 			+ SHorizontalBox::Slot()
@@ -373,12 +404,241 @@ namespace
 	constexpr int32 MaxConversationsInMenu = 30;
 }
 
+namespace
+{
+	const FText GeneralTopicLabel = LOCTEXT("GeneralTopic", "Geral");
+
+	/** Small modal text prompt; returns an empty string when cancelled */
+	FString PromptForText(const FText& Title, const FText& Hint)
+	{
+		TSharedPtr<FString> Result = MakeShared<FString>();
+		TSharedPtr<SEditableTextBox> TextBox;
+		TSharedRef<SWindow> Window = SNew(SWindow)
+			.Title(Title)
+			.ClientSize(FVector2D(380.0f, 110.0f))
+			.SupportsMaximize(false)
+			.SupportsMinimize(false);
+		TWeakPtr<SWindow> WeakWindow = Window;
+
+		auto Accept = [Result, WeakWindow](const FText& Text)
+		{
+			*Result = Text.ToString().TrimStartAndEnd();
+			if (TSharedPtr<SWindow> Pinned = WeakWindow.Pin())
+			{
+				Pinned->RequestDestroyWindow();
+			}
+		};
+
+		Window->SetContent(
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot()
+			.AutoHeight()
+			.Padding(12.0f, 12.0f, 12.0f, 8.0f)
+			[
+				SAssignNew(TextBox, SEditableTextBox)
+				.HintText(Hint)
+				.OnTextCommitted_Lambda([Accept](const FText& Text, ETextCommit::Type Commit)
+				{
+					if (Commit == ETextCommit::OnEnter)
+					{
+						Accept(Text);
+					}
+				})
+			]
+			+ SVerticalBox::Slot()
+			.AutoHeight()
+			.HAlign(HAlign_Right)
+			.Padding(12.0f, 0.0f, 12.0f, 12.0f)
+			[
+				SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				[
+					SNew(SButton)
+					.Text(LOCTEXT("PromptCancel", "Cancelar"))
+					.OnClicked_Lambda([WeakWindow]()
+					{
+						if (TSharedPtr<SWindow> Pinned = WeakWindow.Pin())
+						{
+							Pinned->RequestDestroyWindow();
+						}
+						return FReply::Handled();
+					})
+				]
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				.Padding(8.0f, 0.0f, 0.0f, 0.0f)
+				[
+					SNew(SButton)
+					.ButtonStyle(FAppStyle::Get(), "PrimaryButton")
+					.Text(LOCTEXT("PromptOk", "Criar"))
+					.OnClicked_Lambda([Accept, &TextBox]()
+					{
+						Accept(TextBox->GetText());
+						return FReply::Handled();
+					})
+				]
+			]);
+
+		Window->SetWidgetToFocusOnActivate(TextBox);
+		FSlateApplication::Get().AddModalWindow(Window, nullptr);
+		return *Result;
+	}
+}
+
+TSharedRef<SWidget> SClaudeToolbar::MakeConversationRow(const FClaudeConversationInfo& Info, bool bIsCurrent) const
+{
+	const FString Id = Info.Id;
+	const FText Title = Info.Title.IsEmpty() ? LOCTEXT("UntitledConversation", "(sem título)") : FText::FromString(Info.Title);
+	const FText Details = FText::Format(LOCTEXT("ConversationDetails", "{0}  ·  {1}  ·  {2} {2}|plural(one=troca,other=trocas)"),
+		FormatConversationTime(Info.LastUpdated), GetChoiceLabel(GetModelChoices(), Info.Model), Info.ExchangeCount);
+
+	return SNew(SHorizontalBox)
+
+		+ SHorizontalBox::Slot()
+		.FillWidth(1.0f)
+		[
+			SNew(SButton)
+			.ButtonStyle(FAppStyle::Get(), "SimpleButton")
+			.ContentPadding(FMargin(6.0f, 3.0f))
+			.ToolTipText(bIsCurrent ? LOCTEXT("CurrentConversationTip", "Conversa atual") : LOCTEXT("OpenConversationTip", "Abrir esta conversa"))
+			.OnClicked_Lambda([this, Id]()
+			{
+				FSlateApplication::Get().DismissAllMenus();
+				OnOpenConversation.ExecuteIfBound(Id);
+				return FReply::Handled();
+			})
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				[
+					SNew(STextBlock)
+					.Text(bIsCurrent ? FText::Format(LOCTEXT("CurrentConversationTitle", "● {0}"), Title) : Title)
+					.Font(FCoreStyle::GetDefaultFontStyle(bIsCurrent ? "Bold" : "Regular", 9))
+				]
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				[
+					SNew(STextBlock)
+					.Text(Details)
+					.TextStyle(FAppStyle::Get(), "SmallText")
+					.ColorAndOpacity(FSlateColor::UseSubduedForeground())
+				]
+			]
+		]
+
+		+ SHorizontalBox::Slot()
+		.AutoWidth()
+		.VAlign(VAlign_Center)
+		[
+			SNew(SButton)
+			.ButtonStyle(FAppStyle::Get(), "SimpleButton")
+			.ContentPadding(FMargin(6.0f, 2.0f))
+			.ToolTipText(LOCTEXT("DeleteConversationTip", "Excluir esta conversa"))
+			.OnClicked_Lambda([this, Id]()
+			{
+				FSlateApplication::Get().DismissAllMenus();
+				OnDeleteConversation.ExecuteIfBound(Id);
+				return FReply::Handled();
+			})
+			[
+				SNew(STextBlock)
+				.Text(LOCTEXT("DeleteConversation", "×"))
+				.ColorAndOpacity(FSlateColor::UseSubduedForeground())
+			]
+		];
+}
+
+void SClaudeToolbar::AddTopicActions(FMenuBuilder& MenuBuilder, const TArray<FString>& Topics) const
+{
+	FClaudeCodeSubsystem& Subsystem = FClaudeCodeSubsystem::Get();
+	const FString CurrentTopic = Subsystem.GetCurrentConversationTopic();
+
+	MenuBuilder.BeginSection("Topics", LOCTEXT("TopicsSection", "Assunto"));
+
+	MenuBuilder.AddSubMenu(
+		FText::Format(LOCTEXT("CurrentTopicMenu", "Assunto desta conversa: {0}"),
+			CurrentTopic.IsEmpty() ? GeneralTopicLabel : FText::FromString(CurrentTopic)),
+		LOCTEXT("CurrentTopicMenuTip", "Mover a conversa atual para um assunto"),
+		FNewMenuDelegate::CreateLambda([Topics, CurrentTopic](FMenuBuilder& SubMenu)
+		{
+			auto AddChoice = [&SubMenu, &CurrentTopic](const FString& Topic, const FText& Label)
+			{
+				SubMenu.AddMenuEntry(
+					Label,
+					FText::GetEmpty(),
+					FSlateIcon(),
+					FUIAction(
+						FExecuteAction::CreateLambda([Topic]()
+						{
+							FClaudeCodeSubsystem& Sub = FClaudeCodeSubsystem::Get();
+							Sub.SetConversationTopic(Sub.GetCurrentConversationId(), Topic);
+						}),
+						FCanExecuteAction(),
+						FIsActionChecked::CreateLambda([Topic, CurrentTopic]() { return Topic == CurrentTopic; })),
+					NAME_None,
+					EUserInterfaceActionType::RadioButton);
+			};
+
+			AddChoice(FString(), LOCTEXT("GeneralTopicChoice", "Geral (sem assunto)"));
+			for (const FString& Topic : Topics)
+			{
+				AddChoice(Topic, FText::FromString(Topic));
+			}
+		}));
+
+	MenuBuilder.AddMenuEntry(
+		LOCTEXT("NewTopic", "+ Novo assunto..."),
+		LOCTEXT("NewTopicTip", "Criar um assunto e mover a conversa atual para ele"),
+		FSlateIcon(),
+		FUIAction(FExecuteAction::CreateLambda([]()
+		{
+			const FString Topic = PromptForText(LOCTEXT("NewTopicTitle", "Novo assunto"), LOCTEXT("NewTopicHint", "Ex.: Animação, Personagem, UI"));
+			if (!Topic.IsEmpty())
+			{
+				FClaudeCodeSubsystem& Sub = FClaudeCodeSubsystem::Get();
+				Sub.SetConversationTopic(Sub.GetCurrentConversationId(), Topic);
+			}
+		})));
+
+	if (Topics.Num() > 0)
+	{
+		MenuBuilder.AddSubMenu(
+			LOCTEXT("DeleteTopicMenu", "Excluir assunto"),
+			LOCTEXT("DeleteTopicMenuTip", "As conversas do assunto voltam para Geral; nenhuma conversa é apagada"),
+			FNewMenuDelegate::CreateLambda([Topics](FMenuBuilder& SubMenu)
+			{
+				for (const FString& Topic : Topics)
+				{
+					SubMenu.AddMenuEntry(
+						FText::FromString(Topic),
+						FText::GetEmpty(),
+						FSlateIcon(),
+						FUIAction(FExecuteAction::CreateLambda([Topic]()
+						{
+							const EAppReturnType::Type Answer = FMessageDialog::Open(EAppMsgType::YesNo,
+								FText::Format(LOCTEXT("ConfirmDeleteTopic", "Excluir o assunto \"{0}\"? As conversas dele voltam para Geral."), FText::FromString(Topic)));
+							if (Answer == EAppReturnType::Yes)
+							{
+								FClaudeCodeSubsystem::Get().DeleteConversationTopic(Topic);
+							}
+						})));
+				}
+			}));
+	}
+
+	MenuBuilder.EndSection();
+}
+
 TSharedRef<SWidget> SClaudeToolbar::BuildHistoryMenu() const
 {
 	FMenuBuilder MenuBuilder(true, nullptr);
 
-	const TArray<FClaudeConversationInfo> Conversations = FClaudeCodeSubsystem::Get().ListConversations();
-	const FString CurrentId = FClaudeCodeSubsystem::Get().GetCurrentConversationId();
+	FClaudeCodeSubsystem& Subsystem = FClaudeCodeSubsystem::Get();
+	const TArray<FClaudeConversationInfo> Conversations = Subsystem.ListConversations();
+	const TArray<FString> Topics = Subsystem.GetConversationTopics();
+	const FString CurrentId = Subsystem.GetCurrentConversationId();
 
 	MenuBuilder.BeginSection("Conversations", LOCTEXT("ConversationsSection", "Conversas salvas"));
 	if (Conversations.Num() == 0)
@@ -393,92 +653,70 @@ TSharedRef<SWidget> SClaudeToolbar::BuildHistoryMenu() const
 			],
 			FText::GetEmpty());
 	}
-
-	for (int32 i = 0; i < Conversations.Num() && i < MaxConversationsInMenu; ++i)
+	else if (Topics.Num() == 0)
 	{
-		const FClaudeConversationInfo& Info = Conversations[i];
-		const bool bIsCurrent = Info.Id == CurrentId;
-		const FString Id = Info.Id;
-
-		const FText Title = Info.Title.IsEmpty() ? LOCTEXT("UntitledConversation", "(sem título)") : FText::FromString(Info.Title);
-		const FText Details = FText::Format(LOCTEXT("ConversationDetails", "{0}  ·  {1}  ·  {2} {2}|plural(one=troca,other=trocas)"),
-			FormatConversationTime(Info.LastUpdated), GetChoiceLabel(GetModelChoices(), Info.Model), Info.ExchangeCount);
-
-		// Custom row so each conversation gets its own delete button
-		MenuBuilder.AddWidget(
-			SNew(SHorizontalBox)
-
-			+ SHorizontalBox::Slot()
-			.FillWidth(1.0f)
-			[
-				SNew(SButton)
-				.ButtonStyle(FAppStyle::Get(), "SimpleButton")
-				.ContentPadding(FMargin(6.0f, 3.0f))
-				.ToolTipText(bIsCurrent ? LOCTEXT("CurrentConversationTip", "Conversa atual") : LOCTEXT("OpenConversationTip", "Abrir esta conversa"))
-				.OnClicked_Lambda([this, Id]()
-				{
-					FSlateApplication::Get().DismissAllMenus();
-					OnOpenConversation.ExecuteIfBound(Id);
-					return FReply::Handled();
-				})
-				[
-					SNew(SVerticalBox)
-					+ SVerticalBox::Slot()
-					.AutoHeight()
-					[
-						SNew(STextBlock)
-						.Text(bIsCurrent ? FText::Format(LOCTEXT("CurrentConversationTitle", "● {0}"), Title) : Title)
-						.Font(FCoreStyle::GetDefaultFontStyle(bIsCurrent ? "Bold" : "Regular", 9))
-					]
-					+ SVerticalBox::Slot()
-					.AutoHeight()
-					[
-						SNew(STextBlock)
-						.Text(Details)
-						.TextStyle(FAppStyle::Get(), "SmallText")
-						.ColorAndOpacity(FSlateColor::UseSubduedForeground())
-					]
-				]
-			]
-
-			+ SHorizontalBox::Slot()
-			.AutoWidth()
-			.VAlign(VAlign_Center)
-			[
-				SNew(SButton)
-				.ButtonStyle(FAppStyle::Get(), "SimpleButton")
-				.ContentPadding(FMargin(6.0f, 2.0f))
-				.ToolTipText(LOCTEXT("DeleteConversationTip", "Excluir esta conversa"))
-				.OnClicked_Lambda([this, Id]()
-				{
-					FSlateApplication::Get().DismissAllMenus();
-					OnDeleteConversation.ExecuteIfBound(Id);
-					return FReply::Handled();
-				})
+		// No subjects yet: plain list, most recent first
+		for (int32 i = 0; i < Conversations.Num() && i < MaxConversationsInMenu; ++i)
+		{
+			MenuBuilder.AddWidget(MakeConversationRow(Conversations[i], Conversations[i].Id == CurrentId), FText::GetEmpty(), true);
+		}
+		if (Conversations.Num() > MaxConversationsInMenu)
+		{
+			MenuBuilder.AddWidget(
+				SNew(SBox)
+				.Padding(FMargin(8.0f, 2.0f))
 				[
 					SNew(STextBlock)
-					.Text(LOCTEXT("DeleteConversation", "×"))
+					.Text(FText::Format(LOCTEXT("MoreConversations", "... e mais {0} na pasta de conversas"), Conversations.Num() - MaxConversationsInMenu))
+					.TextStyle(FAppStyle::Get(), "SmallText")
 					.ColorAndOpacity(FSlateColor::UseSubduedForeground())
-				]
-			],
-			FText::GetEmpty(),
-			true);
+				],
+				FText::GetEmpty());
+		}
 	}
-
-	if (Conversations.Num() > MaxConversationsInMenu)
+	else
 	{
-		MenuBuilder.AddWidget(
-			SNew(SBox)
-			.Padding(FMargin(8.0f, 2.0f))
-			[
-				SNew(STextBlock)
-				.Text(FText::Format(LOCTEXT("MoreConversations", "... e mais {0} na pasta de conversas"), Conversations.Num() - MaxConversationsInMenu))
-				.TextStyle(FAppStyle::Get(), "SmallText")
-				.ColorAndOpacity(FSlateColor::UseSubduedForeground())
-			],
-			FText::GetEmpty());
+		// One submenu per subject, then "Geral" for conversations without one
+		TArray<FString> Groups = Topics;
+		Groups.Add(FString());
+		for (const FString& Group : Groups)
+		{
+			TArray<FClaudeConversationInfo> InGroup = Conversations.FilterByPredicate(
+				[&Group](const FClaudeConversationInfo& Info) { return Info.Topic == Group; });
+			if (Group.IsEmpty() && InGroup.Num() == 0)
+			{
+				continue;
+			}
+
+			const bool bHasCurrent = InGroup.ContainsByPredicate([&CurrentId](const FClaudeConversationInfo& Info) { return Info.Id == CurrentId; });
+			const FText GroupName = Group.IsEmpty() ? GeneralTopicLabel : FText::FromString(Group);
+			MenuBuilder.AddSubMenu(
+				FText::Format(bHasCurrent ? LOCTEXT("TopicGroupCurrent", "● {0} ({1})") : LOCTEXT("TopicGroup", "{0} ({1})"), GroupName, InGroup.Num()),
+				FText::GetEmpty(),
+				FNewMenuDelegate::CreateLambda([this, InGroup, CurrentId](FMenuBuilder& SubMenu)
+				{
+					if (InGroup.Num() == 0)
+					{
+						SubMenu.AddWidget(
+							SNew(SBox)
+							.Padding(FMargin(8.0f, 4.0f))
+							[
+								SNew(STextBlock)
+								.Text(LOCTEXT("EmptyTopic", "Nenhuma conversa neste assunto ainda."))
+								.ColorAndOpacity(FSlateColor::UseSubduedForeground())
+							],
+							FText::GetEmpty());
+					}
+					for (int32 i = 0; i < InGroup.Num() && i < MaxConversationsInMenu; ++i)
+					{
+						SubMenu.AddWidget(MakeConversationRow(InGroup[i], InGroup[i].Id == CurrentId), FText::GetEmpty(), true);
+					}
+				}));
+		}
 	}
 	MenuBuilder.EndSection();
+
+	AddTopicActions(MenuBuilder, Topics);
 
 	MenuBuilder.AddMenuSeparator();
 	MenuBuilder.AddMenuEntry(

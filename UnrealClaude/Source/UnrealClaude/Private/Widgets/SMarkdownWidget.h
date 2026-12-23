@@ -175,13 +175,31 @@ private:
     /** Selectable text box for selection mode */
     TSharedPtr<SMultiLineEditableText> SelectableTextBox;
 
-    /** Styling constants */
-    static constexpr float Heading1Size = 20.0f;
-    static constexpr float Heading2Size = 16.0f;
-    static constexpr float Heading3Size = 14.0f;
-    static constexpr float Heading4Size = 12.0f;
-    static constexpr float NormalTextSize = 10.0f;
-    static constexpr float CodeTextSize = 9.0f;
+public:
+    /** Scale of Claude's text (1.0 = 10pt body text); set from the A-/A+ buttons of the chat panel */
+    static float GetFontScale() { return FontScale; }
+    static void SetFontScale(float InScale);
+
+    /** Body / code sizes at the current scale */
+    static float NormalTextSize() { return 10.0f * FontScale; }
+    static float CodeTextSize() { return 9.0f * FontScale; }
+
+    /** Regular body text at the current scale (also used for Claude text outside markdown, e.g. while streaming) */
+    static const FTextBlockStyle& GetNormalTextStyle();
+
+private:
+    static float Heading1Size() { return 20.0f * FontScale; }
+    static float Heading2Size() { return 16.0f * FontScale; }
+    static float Heading3Size() { return 14.0f * FontScale; }
+    static float Heading4Size() { return 12.0f * FontScale; }
+
+    /** Heading style for level 1-4 at the current scale (SRichTextBlock keeps the pointer) */
+    static const FTextBlockStyle& GetHeadingStyle(int32 Level);
+
+    /** Rebuild the cached styles after the scale changes */
+    static void RefreshStyles();
+
+    static float FontScale;
 
     static const FLinearColor HeadingColor;
     static const FLinearColor LinkColor;
@@ -189,11 +207,10 @@ private:
     static const FLinearColor QuoteBackgroundColor;
     static const FLinearColor QuoteAccentColor;
 
-    // Static text styles for headings (needed for SRichTextBlock which takes style pointers)
-    static const FTextBlockStyle Heading1Style;
-    static const FTextBlockStyle Heading2Style;
-    static const FTextBlockStyle Heading3Style;
-    static const FTextBlockStyle Heading4Style;
+    // Cached styles (SRichTextBlock / STextBlock keep style pointers, so these must outlive the widgets)
+    static FTextBlockStyle NormalTextStyle;
+    static FTextBlockStyle HeadingStyles[4];
+    static bool bStylesInitialized;
 };
 
 /**

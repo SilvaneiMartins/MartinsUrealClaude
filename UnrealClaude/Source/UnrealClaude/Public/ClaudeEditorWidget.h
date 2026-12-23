@@ -135,9 +135,12 @@ private:
 	TSharedRef<SWidget> BuildAuthBanner();
 	TSharedRef<SWidget> BuildSuggestions();
 
-	/** Load / save model + effort choice (per user, per project) */
+	/** Load / save model, effort and text size (per user, per project) */
 	void LoadPreferences();
 	void SavePreferences() const;
+
+	/** Grow or shrink Claude's text by Steps (0.1 each) and redraw the chat */
+	void ChangeFontScale(int32 Steps);
 
 	/** Display name of the model for the status bar */
 	FString GetModelDisplayName() const;

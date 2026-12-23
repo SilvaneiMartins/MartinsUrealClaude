@@ -98,22 +98,49 @@ const FLinearColor SMarkdownWidget::CodeBackgroundColor = FLinearColor(0.04f, 0.
 const FLinearColor SMarkdownWidget::QuoteBackgroundColor = FLinearColor(0.08f, 0.08f, 0.10f);
 const FLinearColor SMarkdownWidget::QuoteAccentColor = FLinearColor(0.3f, 0.3f, 0.4f);
 
-// Static heading text styles (SRichTextBlock requires style pointers, not values)
-const FTextBlockStyle SMarkdownWidget::Heading1Style = FTextBlockStyle()
-    .SetFont(FCoreStyle::GetDefaultFontStyle("Bold", Heading1Size))
-    .SetColorAndOpacity(FSlateColor(HeadingColor));
+float SMarkdownWidget::FontScale = 1.0f;
+FTextBlockStyle SMarkdownWidget::NormalTextStyle;
+FTextBlockStyle SMarkdownWidget::HeadingStyles[4];
+bool SMarkdownWidget::bStylesInitialized = false;
 
-const FTextBlockStyle SMarkdownWidget::Heading2Style = FTextBlockStyle()
-    .SetFont(FCoreStyle::GetDefaultFontStyle("Bold", Heading2Size))
-    .SetColorAndOpacity(FSlateColor(HeadingColor));
+void SMarkdownWidget::SetFontScale(float InScale)
+{
+    FontScale = FMath::Clamp(InScale, 0.7f, 2.0f);
+    RefreshStyles();
+}
 
-const FTextBlockStyle SMarkdownWidget::Heading3Style = FTextBlockStyle()
-    .SetFont(FCoreStyle::GetDefaultFontStyle("Bold", Heading3Size))
-    .SetColorAndOpacity(FSlateColor(HeadingColor));
+void SMarkdownWidget::RefreshStyles()
+{
+    NormalTextStyle = FAppStyle::Get().GetWidgetStyle<FTextBlockStyle>("NormalText");
+    NormalTextStyle.SetFont(FCoreStyle::GetDefaultFontStyle("Regular", NormalTextSize()));
 
-const FTextBlockStyle SMarkdownWidget::Heading4Style = FTextBlockStyle()
-    .SetFont(FCoreStyle::GetDefaultFontStyle("Bold", Heading4Size))
-    .SetColorAndOpacity(FSlateColor(HeadingColor));
+    const float HeadingSizes[4] = { Heading1Size(), Heading2Size(), Heading3Size(), Heading4Size() };
+    for (int32 i = 0; i < 4; ++i)
+    {
+        HeadingStyles[i] = FTextBlockStyle()
+            .SetFont(FCoreStyle::GetDefaultFontStyle("Bold", HeadingSizes[i]))
+            .SetColorAndOpacity(FSlateColor(HeadingColor));
+    }
+    bStylesInitialized = true;
+}
+
+const FTextBlockStyle& SMarkdownWidget::GetNormalTextStyle()
+{
+    if (!bStylesInitialized)
+    {
+        RefreshStyles();
+    }
+    return NormalTextStyle;
+}
+
+const FTextBlockStyle& SMarkdownWidget::GetHeadingStyle(int32 Level)
+{
+    if (!bStylesInitialized)
+    {
+        RefreshStyles();
+    }
+    return HeadingStyles[FMath::Clamp(Level, 1, 4) - 1];
+}
 
 void SMarkdownWidget::Construct(const FArguments& InArgs)
 {
@@ -127,7 +154,7 @@ void SMarkdownWidget::Construct(const FArguments& InArgs)
     // Create selectable text widget for selection mode
     SAssignNew(SelectableTextBox, SMultiLineEditableText)
     .Text(FText::FromString(GetPlainText()))
-    .TextStyle(FAppStyle::Get(), "NormalText")
+    .TextStyle(&GetNormalTextStyle())
     .AutoWrapText(true)
     .IsReadOnly(true);
 
@@ -728,28 +755,28 @@ TSharedRef<SWidget> SMarkdownWidget::BuildParagraph(const FMarkdownElement& Elem
     Decorators.Add(FStyleTextDecorator::Create(
         TEXT("Bold"),
         FSlateColor(FLinearColor::White),
-        FCoreStyle::GetDefaultFontStyle("Bold", NormalTextSize)
+        FCoreStyle::GetDefaultFontStyle("Bold", NormalTextSize())
     ));
 
     // Italic decorator
     Decorators.Add(FStyleTextDecorator::Create(
         TEXT("Italic"),
         FSlateColor(FLinearColor::White),
-        FCoreStyle::GetDefaultFontStyle("Italic", NormalTextSize)
+        FCoreStyle::GetDefaultFontStyle("Italic", NormalTextSize())
     ));
 
     // BoldItalic decorator
     Decorators.Add(FStyleTextDecorator::Create(
         TEXT("BoldItalic"),
         FSlateColor(FLinearColor::White),
-        FCoreStyle::GetDefaultFontStyle("BoldItalic", NormalTextSize)
+        FCoreStyle::GetDefaultFontStyle("BoldItalic", NormalTextSize())
     ));
 
     // Inline code decorator
     Decorators.Add(FStyleTextDecorator::Create(
         TEXT("CodeInline"),
         FSlateColor(FLinearColor(0.8f, 0.85f, 0.75f)),
-        FCoreStyle::GetDefaultFontStyle("Mono", CodeTextSize)
+        FCoreStyle::GetDefaultFontStyle("Mono", CodeTextSize())
     ));
 
     // Use SRichTextBlock for proper text wrapping across inline elements
@@ -757,31 +784,31 @@ TSharedRef<SWidget> SMarkdownWidget::BuildParagraph(const FMarkdownElement& Elem
         .Text(FText::FromString(RichTextMarkup))
         .AutoWrapText(true)
         .Decorators(Decorators)
-        .TextStyle(FAppStyle::Get(), "NormalText");
+        .TextStyle(&GetNormalTextStyle());
 }
 
 TSharedRef<SWidget> SMarkdownWidget::BuildHeading(const FMarkdownElement& Element)
 {
-    float FontSize = NormalTextSize;
-    const FTextBlockStyle* HeadingStylePtr = &FCoreStyle::Get().GetWidgetStyle<FTextBlockStyle>("NormalText");
+    float FontSize = NormalTextSize();
+    const FTextBlockStyle* HeadingStylePtr = &GetNormalTextStyle();
 
     switch (Element.Type)
     {
         case EMarkdownElementType::Heading1:
-            FontSize = Heading1Size;
-            HeadingStylePtr = &Heading1Style;
+            FontSize = Heading1Size();
+            HeadingStylePtr = &GetHeadingStyle(1);
             break;
         case EMarkdownElementType::Heading2:
-            FontSize = Heading2Size;
-            HeadingStylePtr = &Heading2Style;
+            FontSize = Heading2Size();
+            HeadingStylePtr = &GetHeadingStyle(2);
             break;
         case EMarkdownElementType::Heading3:
-            FontSize = Heading3Size;
-            HeadingStylePtr = &Heading3Style;
+            FontSize = Heading3Size();
+            HeadingStylePtr = &GetHeadingStyle(3);
             break;
         case EMarkdownElementType::Heading4:
-            FontSize = Heading4Size;
-            HeadingStylePtr = &Heading4Style;
+            FontSize = Heading4Size();
+            HeadingStylePtr = &GetHeadingStyle(4);
             break;
         default:
             break;
@@ -926,7 +953,7 @@ TSharedRef<SWidget> SMarkdownWidget::BuildCodeBlock(const FMarkdownElement& Elem
                 [
                     SNew(STextBlock)
                     .Text(FText::FromString(LangTag.IsEmpty() ? TEXT("code") : LangTag))
-                    .Font(FCoreStyle::GetDefaultFontStyle("Mono", 8))
+                    .Font(FCoreStyle::GetDefaultFontStyle("Mono", CodeTextSize() - 1.0f))
                     .ColorAndOpacity(FSlateColor(FLinearColor(0.5f, 0.6f, 0.7f)))
                     .Visibility_Lambda([LangTag]() { return LangTag.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
                 ]
@@ -937,7 +964,7 @@ TSharedRef<SWidget> SMarkdownWidget::BuildCodeBlock(const FMarkdownElement& Elem
                 [
                     SNew(STextBlock)
                     .Text(FText::FromString(Content))
-                    .Font(FCoreStyle::GetDefaultFontStyle("Mono", CodeTextSize))
+                    .Font(FCoreStyle::GetDefaultFontStyle("Mono", CodeTextSize()))
                     .ColorAndOpacity(FSlateColor(FLinearColor(0.85f, 0.90f, 0.80f)))
                     .AutoWrapText(true)
                 ]
@@ -1026,25 +1053,25 @@ TSharedRef<SWidget> SMarkdownWidget::BuildListItem(const FMarkdownElement& Eleme
     Decorators.Add(FStyleTextDecorator::Create(
         TEXT("Bold"),
         FSlateColor(FLinearColor::White),
-        FCoreStyle::GetDefaultFontStyle("Bold", NormalTextSize)
+        FCoreStyle::GetDefaultFontStyle("Bold", NormalTextSize())
     ));
 
     Decorators.Add(FStyleTextDecorator::Create(
         TEXT("Italic"),
         FSlateColor(FLinearColor::White),
-        FCoreStyle::GetDefaultFontStyle("Italic", NormalTextSize)
+        FCoreStyle::GetDefaultFontStyle("Italic", NormalTextSize())
     ));
 
     Decorators.Add(FStyleTextDecorator::Create(
         TEXT("BoldItalic"),
         FSlateColor(FLinearColor::White),
-        FCoreStyle::GetDefaultFontStyle("BoldItalic", NormalTextSize)
+        FCoreStyle::GetDefaultFontStyle("BoldItalic", NormalTextSize())
     ));
 
     Decorators.Add(FStyleTextDecorator::Create(
         TEXT("CodeInline"),
         FSlateColor(FLinearColor(0.8f, 0.85f, 0.75f)),
-        FCoreStyle::GetDefaultFontStyle("Mono", CodeTextSize)
+        FCoreStyle::GetDefaultFontStyle("Mono", CodeTextSize())
     ));
 
     // Combine prefix + content in a horizontal box
@@ -1054,7 +1081,7 @@ TSharedRef<SWidget> SMarkdownWidget::BuildListItem(const FMarkdownElement& Eleme
     [
         SNew(STextBlock)
         .Text(FText::FromString(Prefix))
-        .TextStyle(FAppStyle::Get(), "NormalText")
+        .TextStyle(&GetNormalTextStyle())
     ]
     + SHorizontalBox::Slot()
     .FillWidth(1.0f)
@@ -1066,7 +1093,7 @@ TSharedRef<SWidget> SMarkdownWidget::BuildListItem(const FMarkdownElement& Eleme
             .Text(FText::FromString(RichTextMarkup))
             .AutoWrapText(true)
             .Decorators(Decorators)
-            .TextStyle(FAppStyle::Get(), "NormalText")
+            .TextStyle(&GetNormalTextStyle())
         ]
     ];
 }
@@ -1117,7 +1144,7 @@ TSharedRef<SWidget> SMarkdownWidget::BuildBlockQuote(const FMarkdownElement& Ele
         [
             SNew(STextBlock)
             .Text(FText::FromString(Element.Content))
-            .TextStyle(FAppStyle::Get(), "NormalText")
+            .TextStyle(&GetNormalTextStyle())
             .ColorAndOpacity(FSlateColor(FLinearColor(0.7f, 0.7f, 0.75f)))
             .AutoWrapText(true)
         ]
@@ -1149,10 +1176,10 @@ TSharedRef<SWidget> SMarkdownWidget::BuildTable(const FMarkdownElement& Element)
 
     // Create common decorators for all cells
     TArray<TSharedRef<ITextDecorator>> Decorators;
-    Decorators.Add(FStyleTextDecorator::Create(TEXT("Bold"), FSlateColor(FLinearColor::White), FCoreStyle::GetDefaultFontStyle("Bold", NormalTextSize)));
-    Decorators.Add(FStyleTextDecorator::Create(TEXT("Italic"), FSlateColor(FLinearColor::White), FCoreStyle::GetDefaultFontStyle("Italic", NormalTextSize)));
-    Decorators.Add(FStyleTextDecorator::Create(TEXT("BoldItalic"), FSlateColor(FLinearColor::White), FCoreStyle::GetDefaultFontStyle("BoldItalic", NormalTextSize)));
-    Decorators.Add(FStyleTextDecorator::Create(TEXT("CodeInline"), FSlateColor(FLinearColor(0.8f, 0.85f, 0.75f)), FCoreStyle::GetDefaultFontStyle("Mono", CodeTextSize)));
+    Decorators.Add(FStyleTextDecorator::Create(TEXT("Bold"), FSlateColor(FLinearColor::White), FCoreStyle::GetDefaultFontStyle("Bold", NormalTextSize())));
+    Decorators.Add(FStyleTextDecorator::Create(TEXT("Italic"), FSlateColor(FLinearColor::White), FCoreStyle::GetDefaultFontStyle("Italic", NormalTextSize())));
+    Decorators.Add(FStyleTextDecorator::Create(TEXT("BoldItalic"), FSlateColor(FLinearColor::White), FCoreStyle::GetDefaultFontStyle("BoldItalic", NormalTextSize())));
+    Decorators.Add(FStyleTextDecorator::Create(TEXT("CodeInline"), FSlateColor(FLinearColor(0.8f, 0.85f, 0.75f)), FCoreStyle::GetDefaultFontStyle("Mono", CodeTextSize())));
 
     // Build all cells
     for (int32 RowIdx = 0; RowIdx < Element.TableRows.Num(); ++RowIdx)
@@ -1177,7 +1204,7 @@ TSharedRef<SWidget> SMarkdownWidget::BuildTable(const FMarkdownElement& Element)
                     .Text(FText::FromString(RichTextMarkup))
                     .AutoWrapText(true)
                     .Decorators(Decorators)
-                    .TextStyle(FAppStyle::Get(), "NormalText")
+                    .TextStyle(&GetNormalTextStyle())
                 ]
             ];
         }
@@ -1337,21 +1364,21 @@ TSharedRef<SWidget> SMarkdownWidget::BuildInlineText(const FMarkdownElement& Ele
         case EMarkdownElementType::Bold:
             return SNew(STextBlock)
                 .Text(FText::FromString(Element.Content))
-                .Font(FCoreStyle::GetDefaultFontStyle("Bold", NormalTextSize))
+                .Font(FCoreStyle::GetDefaultFontStyle("Bold", NormalTextSize()))
                 .ColorAndOpacity(FSlateColor(FLinearColor::White))
                 .AutoWrapText(true);
 
         case EMarkdownElementType::Italic:
             return SNew(STextBlock)
                 .Text(FText::FromString(Element.Content))
-                .Font(FCoreStyle::GetDefaultFontStyle("Italic", NormalTextSize))
+                .Font(FCoreStyle::GetDefaultFontStyle("Italic", NormalTextSize()))
                 .ColorAndOpacity(FSlateColor(FLinearColor::White))
                 .AutoWrapText(true);
 
         case EMarkdownElementType::BoldItalic:
             return SNew(STextBlock)
                 .Text(FText::FromString(Element.Content))
-                .Font(FCoreStyle::GetDefaultFontStyle("BoldItalic", NormalTextSize))
+                .Font(FCoreStyle::GetDefaultFontStyle("BoldItalic", NormalTextSize()))
                 .ColorAndOpacity(FSlateColor(FLinearColor::White))
                 .AutoWrapText(true);
 
@@ -1363,7 +1390,7 @@ TSharedRef<SWidget> SMarkdownWidget::BuildInlineText(const FMarkdownElement& Ele
                 [
                     SNew(STextBlock)
                     .Text(FText::FromString(Element.Content))
-                    .Font(FCoreStyle::GetDefaultFontStyle("Mono", CodeTextSize))
+                    .Font(FCoreStyle::GetDefaultFontStyle("Mono", CodeTextSize()))
                     .ColorAndOpacity(FSlateColor(FLinearColor(0.8f, 0.85f, 0.75f)))
                 ];
 
@@ -1373,7 +1400,7 @@ TSharedRef<SWidget> SMarkdownWidget::BuildInlineText(const FMarkdownElement& Ele
         default:
             return SNew(STextBlock)
                 .Text(FText::FromString(Element.Content))
-                .TextStyle(FAppStyle::Get(), "NormalText")
+                .TextStyle(&GetNormalTextStyle())
                 .AutoWrapText(true);
     }
 }

@@ -289,6 +289,37 @@ FString FClaudeCodeSubsystem::GetDisplayPrompt(int32 Index) const
 	return SessionManager.IsValid() ? SessionManager->GetDisplayPrompt(Index) : FString();
 }
 
+TArray<FString> FClaudeCodeSubsystem::GetConversationTopics() const
+{
+	return SessionManager.IsValid() ? SessionManager->GetTopics() : TArray<FString>();
+}
+
+void FClaudeCodeSubsystem::AddConversationTopic(const FString& Topic)
+{
+	if (SessionManager.IsValid())
+	{
+		SessionManager->AddTopic(Topic);
+	}
+}
+
+void FClaudeCodeSubsystem::DeleteConversationTopic(const FString& Topic)
+{
+	if (SessionManager.IsValid())
+	{
+		SessionManager->DeleteTopic(Topic);
+	}
+}
+
+bool FClaudeCodeSubsystem::SetConversationTopic(const FString& Id, const FString& Topic)
+{
+	return SessionManager.IsValid() && SessionManager->SetConversationTopic(Id, Topic);
+}
+
+FString FClaudeCodeSubsystem::GetCurrentConversationTopic() const
+{
+	return SessionManager.IsValid() ? SessionManager->GetCurrentTopic() : FString();
+}
+
 FString FClaudeCodeSubsystem::BuildPromptWithHistory(const FString& NewPrompt) const
 {
 	if (!SessionManager.IsValid())

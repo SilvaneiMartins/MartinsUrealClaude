@@ -128,6 +128,13 @@ public:
 	/** Chat text of exchange Index in the current history (prompt without attached context) */
 	FString GetDisplayPrompt(int32 Index) const;
 
+	/** Subject folders for the "Histórico" menu (see FClaudeSessionManager) */
+	TArray<FString> GetConversationTopics() const;
+	void AddConversationTopic(const FString& Topic);
+	void DeleteConversationTopic(const FString& Topic);
+	bool SetConversationTopic(const FString& Id, const FString& Topic);
+	FString GetCurrentConversationTopic() const;
+
 	/** Get the runner interface (for testing/mocking) */
 	IClaudeRunner* GetRunner() const;
 

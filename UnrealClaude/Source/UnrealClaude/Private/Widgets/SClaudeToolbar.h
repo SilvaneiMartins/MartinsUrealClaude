@@ -42,6 +42,8 @@ public:
 		SLATE_ATTRIBUTE(bool, bSelectionMode)
 		/** Narrow layout (panel docked beside Details): shorter labels, account shown as a dot */
 		SLATE_ATTRIBUTE(bool, bCompact)
+		/** Font buttons are disabled while Claude is replying (resizing rebuilds the chat) */
+		SLATE_ATTRIBUTE(bool, bFontButtonsEnabled)
 		SLATE_EVENT(FOnCheckboxChanged, OnEngineContextChanged)
 		SLATE_EVENT(FOnCheckboxChanged, OnProjectContextChanged)
 		SLATE_EVENT(FOnCheckboxChanged, OnSelectionModeChanged)
@@ -49,6 +51,9 @@ public:
 		SLATE_EVENT(FOnToolbarAction, OnRestoreSession)
 		SLATE_EVENT(FOnToolbarAction, OnNewSession)
 		SLATE_EVENT(FOnToolbarAction, OnClear)
+		/** A- / A+: size of Claude's text */
+		SLATE_EVENT(FOnToolbarAction, OnFontSmaller)
+		SLATE_EVENT(FOnToolbarAction, OnFontLarger)
 		/** "Histórico" menu: open or delete a saved conversation */
 		SLATE_EVENT(FOnConversationAction, OnOpenConversation)
 		SLATE_EVENT(FOnConversationAction, OnDeleteConversation)
@@ -74,6 +79,12 @@ private:
 	TSharedRef<SWidget> BuildOverflowMenu() const;
 	TSharedRef<SWidget> BuildHistoryMenu() const;
 
+	/** One conversation in the history menu: open on click, "x" deletes */
+	TSharedRef<SWidget> MakeConversationRow(const struct FClaudeConversationInfo& Info, bool bIsCurrent) const;
+
+	/** "Assunto desta conversa", "+ Novo assunto..." and "Excluir assunto" */
+	void AddTopicActions(class FMenuBuilder& MenuBuilder, const TArray<FString>& Topics) const;
+
 	FText GetAuthBadgeText() const;
 	FSlateColor GetAuthBadgeColor() const;
 
@@ -82,6 +93,7 @@ private:
 	TAttribute<bool> bRestoreEnabled;
 	TAttribute<bool> bSelectionMode;
 	TAttribute<bool> bCompact;
+	TAttribute<bool> bFontButtonsEnabled;
 
 	FOnCheckboxChanged OnEngineContextChanged;
 	FOnCheckboxChanged OnProjectContextChanged;
@@ -90,6 +102,8 @@ private:
 	FOnToolbarAction OnRestoreSession;
 	FOnToolbarAction OnNewSession;
 	FOnToolbarAction OnClear;
+	FOnToolbarAction OnFontSmaller;
+	FOnToolbarAction OnFontLarger;
 	FOnConversationAction OnOpenConversation;
 	FOnConversationAction OnDeleteConversation;
 };
