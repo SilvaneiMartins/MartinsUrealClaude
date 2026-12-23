@@ -251,6 +251,16 @@ Nada é enviado sozinho: você revisa a pergunta e aperta Enviar. As notificaç�
 | Assets ou pastas do Content Browser | Entra uma referência como `Asset /Game/Blueprints/BP_Porta.BP_Porta (Blueprint)` |
 | Atores do Outliner | Entra uma referência como `Ator Porta (StaticMeshActor)`, que as ferramentas MCP reconhecem |
 
+### Menções com @
+
+Digite `@` seguido de parte de um nome para abrir uma lista acima da caixa de mensagem com:
+
+- **Aberto:** assets abertos em algum editor, como o Blueprint que você está editando;
+- **Ator:** atores do nível aberto, buscados pelo nome ou pela classe (`@PointLight`);
+- **Asset:** assets do projeto em `/Game`, a partir do segundo caractere digitado.
+
+As setas escolhem, **Enter** ou **Tab** insere, e **Esc** fecha. A busca ignora maiúsculas e minúsculas e mostra primeiro os nomes que começam com o que você digitou. O `@nome` é trocado pela mesma referência do arrastar e soltar. Um `@` grudado em outra palavra, como num e-mail, não abre a lista.
+
 ## Recursos
 
 ### Histórico de conversas
@@ -451,7 +461,7 @@ Os testes verificam a ponte sem exigir que o Unreal Editor esteja em execução.
 
 ### Testes de automação do plugin
 
-O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
+O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
 
 No editor, abra **Tools → Session Frontend → Automation** e filtre por `UnrealClaude`. Para rodar sem abrir janela, com o editor fechado:
 

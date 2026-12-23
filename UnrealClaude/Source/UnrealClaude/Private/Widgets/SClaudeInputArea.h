@@ -7,12 +7,17 @@
 #include "Widgets/DeclarativeSyntaxSupport.h"
 #include "Brushes/SlateDynamicImageBrush.h"
 #include "EditorSelectionContext.h"
+#include "ComposerMentions.h"
+#include "Widgets/Views/SListView.h"
 
 class SMultiLineEditableTextBox;
 class SHorizontalBox;
 class SScrollBox;
 class SButton;
 class SWrapBox;
+class SMenuAnchor;
+class ITableRow;
+class STableViewBase;
 
 /** Extra context sent with the next message, shown as a removable chip above the text */
 struct FComposerContextItem
@@ -115,6 +120,26 @@ private:
 	/** Up/Down history navigation and Escape-to-cancel */
 	FReply HandleInputKeyDown(const FGeometry& MyGeometry, const FKeyEvent& KeyEvent);
 
+	// "@" mentions: typing @ followed by a name lists open assets, level actors and project assets;
+	// picking one replaces "@name" with the same reference text drag and drop inserts
+
+	/** Look at the word before the caret and open / filter / close the mention list */
+	void UpdateMention();
+
+	/** Replace "@query" with the mention's reference */
+	void AcceptMention(TSharedPtr<FComposerMention> Mention);
+
+	void CloseMention();
+	bool IsMentionOpen() const;
+
+	/** Move the highlighted entry (-1 up, +1 down) */
+	void MoveMentionSelection(int32 Direction);
+
+	TSharedRef<ITableRow> GenerateMentionRow(TSharedPtr<FComposerMention> Mention, const TSharedRef<STableViewBase>& OwnerTable);
+
+	/** Input lines without carriage returns (caret offsets are per line) */
+	TArray<FString> GetInputLines() const;
+
 	/** Move through prompt history (-1 = older, +1 = newer) */
 	void NavigateHistory(int32 Direction);
 
@@ -206,6 +231,23 @@ private:
 
 	/** True while SetText is applying a history entry (so it doesn't reset navigation) */
 	bool bApplyingHistory = false;
+
+	/** Popup above the text input holding the mention list */
+	TSharedPtr<SMenuAnchor> MentionMenu;
+	TSharedPtr<SListView<TSharedPtr<FComposerMention>>> MentionList;
+	TArray<TSharedPtr<FComposerMention>> MentionItems;
+	FComposerMentions MentionSource;
+
+	/** True from the "@" until the mention is accepted or dismissed */
+	bool bMentionActive = false;
+
+	/** Where "@query" sits: line, column of '@', column of the caret */
+	int32 MentionLine = 0;
+	int32 MentionAtColumn = 0;
+	int32 MentionCaretColumn = 0;
+
+	/** True while AcceptMention rewrites the text (so the change doesn't reopen the list) */
+	bool bApplyingMention = false;
 
 	TAttribute<bool> bIsWaiting;
 	FOnInputAction OnSend;

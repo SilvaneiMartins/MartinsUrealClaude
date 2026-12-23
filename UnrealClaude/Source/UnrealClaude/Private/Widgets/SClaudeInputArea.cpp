@@ -37,6 +37,9 @@
 #include "DragAndDrop/ActorDragDropOp.h"
 #include "DragAndDrop/CompositeDragDropOp.h"
 #include "GameFramework/Actor.h"
+#include "Widgets/Input/SMenuAnchor.h"
+#include "Widgets/Views/STableRow.h"
+#include "Widgets/Layout/SSpacer.h"
 
 #define LOCTEXT_NAMESPACE "UnrealClaude"
 
@@ -141,6 +144,44 @@ void SClaudeInputArea::Construct(const FArguments& InArgs)
 					.UseAllottedSize(true)
 					.InnerSlotPadding(FVector2D(4.0f, 4.0f))
 					.Visibility(EVisibility::Collapsed)
+				]
+
+				// Anchor for the "@" mention list, which opens just above the text input
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				[
+					SAssignNew(MentionMenu, SMenuAnchor)
+					.Placement(MenuPlacement_AboveAnchor)
+					.Method(EPopupMethod::UseCurrentWindow)
+					.OnMenuOpenChanged_Lambda([this](bool bIsOpen)
+					{
+						// Closed from outside (click elsewhere): end the mention
+						if (!bIsOpen && bMentionActive)
+						{
+							bMentionActive = false;
+							MentionSource.End();
+						}
+					})
+					.MenuContent(
+						SNew(SBorder)
+						.BorderImage(FAppStyle::GetBrush("Menu.Background"))
+						.Padding(2.0f)
+						[
+							SNew(SBox)
+							.WidthOverride(380.0f)
+							.MaxDesiredHeight(280.0f)
+							[
+								SAssignNew(MentionList, SListView<TSharedPtr<FComposerMention>>)
+								.ListItemsSource(&MentionItems)
+								.SelectionMode(ESelectionMode::Single)
+								.OnGenerateRow(this, &SClaudeInputArea::GenerateMentionRow)
+								.OnMouseButtonClick(this, &SClaudeInputArea::AcceptMention)
+							]
+						])
+					[
+						SNew(SSpacer)
+						.Size(FVector2D(1.0f, 0.0f))
+					]
 				]
 
 				// Text input grows with its content up to MaxInputHeight, then scrolls
@@ -272,7 +313,7 @@ void SClaudeInputArea::Construct(const FArguments& InArgs)
 			.FillWidth(1.0f)
 			[
 				SNew(STextBlock)
-				.Text(LOCTEXT("ComposerHint", "Enter envia  ·  Shift+Enter quebra linha  ·  seta para cima repete  ·  Esc para"))
+				.Text(LOCTEXT("ComposerHint", "Enter envia  ·  Shift+Enter quebra linha  ·  @ menciona atores e assets  ·  seta para cima repete  ·  Esc para"))
 				.TextStyle(FAppStyle::Get(), "SmallText")
 				.ColorAndOpacity(MutedText)
 				.AutoWrapText(true)
@@ -624,8 +665,7 @@ FReply SClaudeInputArea::OnDrop(const FGeometry& MyGeometry, const FDragDropEven
 		TSharedPtr<FAssetDragDropOp> AssetOp = StaticCastSharedPtr<FAssetDragDropOp>(Operation);
 		for (const FAssetData& Asset : AssetOp->GetAssets())
 		{
-			References.Add(FString::Printf(TEXT("Asset %s (%s)"),
-				*Asset.GetObjectPathString(), *Asset.AssetClassPath.GetAssetName().ToString()));
+			References.Add(FComposerMentions::MakeAssetReference(Asset));
 		}
 		for (const FString& FolderPath : AssetOp->GetAssetPaths())
 		{
@@ -639,12 +679,7 @@ FReply SClaudeInputArea::OnDrop(const FGeometry& MyGeometry, const FDragDropEven
 		{
 			if (const AActor* Actor = WeakActor.Get())
 			{
-				// MCP tools resolve actors by label or internal name; labels aren't unique, so include both when they differ
-				const FString Label = Actor->GetActorLabel();
-				const FString ClassName = Actor->GetClass()->GetName();
-				References.Add(Label == Actor->GetName()
-					? FString::Printf(TEXT("Ator %s (%s)"), *Label, *ClassName)
-					: FString::Printf(TEXT("Ator %s (%s, nome interno %s)"), *Label, *ClassName, *Actor->GetName()));
+				References.Add(FComposerMentions::MakeActorReference(*Actor));
 			}
 		}
 		if (Operation->IsOfType<FDecoratedDragDropOp>())
@@ -722,6 +757,27 @@ FReply SClaudeInputArea::HandleInputKeyDown(const FGeometry& MyGeometry, const F
 {
 	const FKey Key = KeyEvent.GetKey();
 
+	// While the mention list is open the arrows, Enter/Tab and Esc drive the list
+	if (IsMentionOpen())
+	{
+		if (Key == EKeys::Up || Key == EKeys::Down)
+		{
+			MoveMentionSelection(Key == EKeys::Up ? -1 : 1);
+			return FReply::Handled();
+		}
+		if (Key == EKeys::Enter || Key == EKeys::Tab)
+		{
+			TArray<TSharedPtr<FComposerMention>> Selected = MentionList->GetSelectedItems();
+			AcceptMention(Selected.Num() > 0 ? Selected[0] : nullptr);
+			return FReply::Handled();
+		}
+		if (Key == EKeys::Escape)
+		{
+			CloseMention();
+			return FReply::Handled();
+		}
+	}
+
 	if (Key == EKeys::Escape && bIsWaiting.Get())
 	{
 		OnCancel.ExecuteIfBound();
@@ -758,7 +814,219 @@ void SClaudeInputArea::HandleTextChanged(const FText& NewText)
 		// User edited the text: stop treating the box as a history entry
 		HistoryIndex = INDEX_NONE;
 	}
+	if (!bApplyingHistory && !bApplyingMention)
+	{
+		UpdateMention();
+	}
 	OnTextChangedDelegate.ExecuteIfBound(CurrentInputText);
+}
+
+TArray<FString> SClaudeInputArea::GetInputLines() const
+{
+	TArray<FString> Lines;
+	CurrentInputText.Replace(TEXT("\r"), TEXT("")).ParseIntoArray(Lines, TEXT("\n"), false);
+	if (Lines.Num() == 0)
+	{
+		Lines.Add(FString());
+	}
+	return Lines;
+}
+
+bool SClaudeInputArea::IsMentionOpen() const
+{
+	return bMentionActive && MentionMenu.IsValid() && MentionMenu->IsOpen();
+}
+
+void SClaudeInputArea::UpdateMention()
+{
+	if (!InputTextBox.IsValid() || !MentionMenu.IsValid())
+	{
+		return;
+	}
+
+	// Find "@query" right before the caret: '@' at the start of a word, no spaces after it
+	const FTextLocation Cursor = InputTextBox->GetCursorLocation();
+	const TArray<FString> Lines = GetInputLines();
+	if (!Lines.IsValidIndex(Cursor.GetLineIndex()))
+	{
+		CloseMention();
+		return;
+	}
+	const FString& Line = Lines[Cursor.GetLineIndex()];
+	const int32 CaretColumn = FMath::Clamp(Cursor.GetOffset(), 0, Line.Len());
+
+	int32 AtColumn = CaretColumn - 1;
+	while (AtColumn >= 0 && Line[AtColumn] != TEXT('@') && !FChar::IsWhitespace(Line[AtColumn]))
+	{
+		--AtColumn;
+	}
+	const bool bIsMention = AtColumn >= 0 && Line[AtColumn] == TEXT('@')
+		&& (AtColumn == 0 || FChar::IsWhitespace(Line[AtColumn - 1]))   // not an e-mail address
+		&& CaretColumn - AtColumn <= 64;
+	if (!bIsMention)
+	{
+		CloseMention();
+		return;
+	}
+
+	if (!bMentionActive)
+	{
+		bMentionActive = true;
+		MentionSource.Begin();
+	}
+	MentionLine = Cursor.GetLineIndex();
+	MentionAtColumn = AtColumn;
+	MentionCaretColumn = CaretColumn;
+
+	const FString Query = Line.Mid(AtColumn + 1, CaretColumn - AtColumn - 1);
+	MentionItems = MentionSource.Find(Query);
+	if (MentionItems.Num() == 0)
+	{
+		// Placeholder row; it has no reference, so picking it does nothing
+		TSharedPtr<FComposerMention> Empty = MakeShared<FComposerMention>();
+		Empty->Label = Query.Len() < 2
+			? LOCTEXT("MentionTypeMore", "Continue digitando para buscar assets...").ToString()
+			: FText::Format(LOCTEXT("MentionNoResults", "Nada encontrado para \"{0}\""), FText::FromString(Query)).ToString();
+		MentionItems.Add(Empty);
+	}
+
+	MentionList->RequestListRefresh();
+	MentionList->SetSelection(MentionItems[0]);
+	MentionList->RequestScrollIntoView(MentionItems[0]);
+	if (!MentionMenu->IsOpen())
+	{
+		// Keep keyboard focus in the text box so typing keeps filtering
+		MentionMenu->SetIsOpen(true, false);
+	}
+}
+
+void SClaudeInputArea::MoveMentionSelection(int32 Direction)
+{
+	if (MentionItems.Num() == 0)
+	{
+		return;
+	}
+	TArray<TSharedPtr<FComposerMention>> Selected = MentionList->GetSelectedItems();
+	const int32 Current = Selected.Num() > 0 ? MentionItems.IndexOfByKey(Selected[0]) : 0;
+	const int32 Next = (Current + Direction + MentionItems.Num()) % MentionItems.Num();
+	MentionList->SetSelection(MentionItems[Next]);
+	MentionList->RequestScrollIntoView(MentionItems[Next]);
+}
+
+void SClaudeInputArea::AcceptMention(TSharedPtr<FComposerMention> Mention)
+{
+	if (!Mention.IsValid() || Mention->Reference.IsEmpty() || !bMentionActive)
+	{
+		return;
+	}
+
+	TArray<FString> Lines = GetInputLines();
+	if (!Lines.IsValidIndex(MentionLine) || MentionCaretColumn > Lines[MentionLine].Len())
+	{
+		CloseMention();
+		return;
+	}
+
+	FString& Line = Lines[MentionLine];
+	const FString Before = Line.Left(MentionAtColumn);
+	const FString After = Line.Mid(MentionCaretColumn);
+	const FString Inserted = Mention->Reference + ((After.IsEmpty() || !FChar::IsWhitespace(After[0])) ? TEXT(" ") : TEXT(""));
+	Line = Before + Inserted + After;
+
+	CloseMention();
+	{
+		TGuardValue<bool> Guard(bApplyingMention, true);
+		SetText(FString::Join(Lines, TEXT("\n")));
+	}
+	InputTextBox->GoTo(FTextLocation(MentionLine, Before.Len() + Inserted.Len()));
+	OnTextChangedDelegate.ExecuteIfBound(CurrentInputText);
+	SetFocusToInputBox();
+}
+
+void SClaudeInputArea::CloseMention()
+{
+	const bool bWasActive = bMentionActive;
+	bMentionActive = false;
+	if (MentionMenu.IsValid() && MentionMenu->IsOpen())
+	{
+		MentionMenu->SetIsOpen(false);
+	}
+	if (bWasActive)
+	{
+		MentionSource.End();
+	}
+	MentionItems.Reset();
+}
+
+TSharedRef<ITableRow> SClaudeInputArea::GenerateMentionRow(TSharedPtr<FComposerMention> Mention, const TSharedRef<STableViewBase>& OwnerTable)
+{
+	FText KindText;
+	FLinearColor KindColor = FLinearColor::FromSRGBColor(FColor(150, 150, 160));
+	if (!Mention->Reference.IsEmpty())
+	{
+		switch (Mention->Kind)
+		{
+		case FComposerMention::EKind::OpenAsset:
+			KindText = LOCTEXT("MentionKindOpen", "Aberto");
+			KindColor = ClaudeComposerStyle::Accent;
+			break;
+		case FComposerMention::EKind::Actor:
+			KindText = LOCTEXT("MentionKindActor", "Ator");
+			KindColor = FLinearColor::FromSRGBColor(FColor(110, 170, 255));
+			break;
+		default:
+			KindText = LOCTEXT("MentionKindAsset", "Asset");
+			KindColor = FLinearColor::FromSRGBColor(FColor(120, 200, 140));
+			break;
+		}
+	}
+
+	return SNew(STableRow<TSharedPtr<FComposerMention>>, OwnerTable)
+		.Padding(FMargin(6.0f, 3.0f))
+		.ToolTipText(FText::FromString(Mention->Reference))
+		[
+			SNew(SHorizontalBox)
+
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(0.0f, 0.0f, 8.0f, 0.0f)
+			[
+				SNew(SBox)
+				.WidthOverride(44.0f)
+				[
+					SNew(STextBlock)
+					.Text(KindText)
+					.TextStyle(FAppStyle::Get(), "SmallText")
+					.ColorAndOpacity(FSlateColor(KindColor))
+				]
+			]
+
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.0f)
+			.VAlign(VAlign_Center)
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(Mention->Label))
+					.ColorAndOpacity(Mention->Reference.IsEmpty() ? FSlateColor::UseSubduedForeground() : FSlateColor::UseForeground())
+					.OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+				]
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(Mention->Detail))
+					.Visibility(Mention->Detail.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible)
+					.TextStyle(FAppStyle::Get(), "SmallText")
+					.ColorAndOpacity(FSlateColor::UseSubduedForeground())
+					.OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+				]
+			]
+		];
 }
 
 void SClaudeInputArea::HandleTextCommitted(const FText& NewText, ETextCommit::Type CommitType)
