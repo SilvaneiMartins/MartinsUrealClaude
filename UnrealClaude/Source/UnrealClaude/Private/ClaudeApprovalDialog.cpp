@@ -3,6 +3,7 @@
 #include "ClaudeApprovalDialog.h"
 #include "UnrealClaudeModule.h"
 #include "UnrealClaudeSettings.h"
+#include "Misc/Paths.h"
 
 #include "Widgets/SWindow.h"
 #include "Widgets/SNullWidget.h"
@@ -349,6 +350,101 @@ bool FClaudeApprovalDialog::ApproveTool(const FString& ToolName, const TSharedRe
 	}
 
 	OutError = FString::Printf(TEXT("The user denied permission for '%s'. Do not retry the same action; ask the user how to proceed."), *ToolName);
+	return false;
+}
+
+namespace
+{
+	/** Project-relative path for display (absolute when outside the project) */
+	FString DisplayPath(const FString& Path)
+	{
+		FString Full = FPaths::ConvertRelativePathToFull(Path);
+		FPaths::NormalizeFilename(Full);
+		FString Relative = Full;
+		const FString ProjectDir = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());
+		if (FPaths::IsUnderDirectory(Full, ProjectDir) && FPaths::MakePathRelativeTo(Relative, *ProjectDir))
+		{
+			return Relative;
+		}
+		return Full;
+	}
+
+	FString GetInputString(const TSharedPtr<FJsonObject>& Input, const TCHAR* Field)
+	{
+		FString Value;
+		if (Input.IsValid())
+		{
+			Input->TryGetStringField(Field, Value);
+		}
+		return Value;
+	}
+}
+
+bool FClaudeApprovalDialog::ApproveCliTool(const FString& ToolName, const TSharedPtr<FJsonObject>& ToolInput, FString& OutReason)
+{
+	FRequest ApprovalRequest;
+	ApprovalRequest.Title = LOCTEXT("ApproveCliTitle", "Aprovar ação do Claude");
+
+	if (ToolName == TEXT("Bash"))
+	{
+		const FString Description = GetInputString(ToolInput, TEXT("description"));
+		ApprovalRequest.Headline = LOCTEXT("ApproveBashHeadline", "O Claude quer executar um comando no terminal.");
+		ApprovalRequest.Details = Description.IsEmpty()
+			? FString(TEXT("O comando roda na pasta do projeto e pode alterar arquivos."))
+			: Description;
+		ApprovalRequest.Preview = GetInputString(ToolInput, TEXT("command"));
+		ApprovalRequest.SessionKey = TEXT("cli.bash");
+		ApprovalRequest.SessionScope = LOCTEXT("ApproveBashScope", "todos os comandos de terminal");
+	}
+	else
+	{
+		const bool bNotebook = ToolName == TEXT("NotebookEdit");
+		const FString Path = DisplayPath(GetInputString(ToolInput, bNotebook ? TEXT("notebook_path") : TEXT("file_path")));
+		const bool bExists = FPaths::FileExists(GetInputString(ToolInput, bNotebook ? TEXT("notebook_path") : TEXT("file_path")));
+
+		ApprovalRequest.Headline = (ToolName == TEXT("Write") && !bExists)
+			? LOCTEXT("ApproveCreateHeadline", "O Claude quer criar um arquivo.")
+			: (ToolName == TEXT("Write")
+				? LOCTEXT("ApproveOverwriteHeadline", "O Claude quer substituir o conteúdo de um arquivo.")
+				: LOCTEXT("ApproveEditHeadline", "O Claude quer editar um arquivo."));
+		ApprovalRequest.Details = Path;
+		ApprovalRequest.SessionKey = TEXT("cli.files");
+		ApprovalRequest.SessionScope = LOCTEXT("ApproveFilesScope", "todas as edições de arquivo");
+
+		if (ToolName == TEXT("Write"))
+		{
+			ApprovalRequest.Preview = GetInputString(ToolInput, TEXT("content"));
+		}
+		else if (ToolName == TEXT("Edit"))
+		{
+			ApprovalRequest.Preview = FString::Printf(TEXT("--- trocar:\n%s\n\n+++ por:\n%s"),
+				*GetInputString(ToolInput, TEXT("old_string")), *GetInputString(ToolInput, TEXT("new_string")));
+		}
+		else if (ToolName == TEXT("MultiEdit"))
+		{
+			const TArray<TSharedPtr<FJsonValue>>* Edits = nullptr;
+			if (ToolInput.IsValid() && ToolInput->TryGetArrayField(TEXT("edits"), Edits))
+			{
+				for (const TSharedPtr<FJsonValue>& Edit : *Edits)
+				{
+					const TSharedPtr<FJsonObject> EditObj = Edit.IsValid() ? Edit->AsObject() : nullptr;
+					ApprovalRequest.Preview += FString::Printf(TEXT("--- trocar:\n%s\n\n+++ por:\n%s\n\n"),
+						*GetInputString(EditObj, TEXT("old_string")), *GetInputString(EditObj, TEXT("new_string")));
+				}
+			}
+		}
+		else if (bNotebook)
+		{
+			ApprovalRequest.Preview = GetInputString(ToolInput, TEXT("new_source"));
+		}
+	}
+
+	if (FClaudeApprovalDialog::Request(ApprovalRequest))
+	{
+		return true;
+	}
+
+	OutReason = FString::Printf(TEXT("The user denied permission for this %s call in the Unreal Editor. Do not retry the same action; ask the user how to proceed."), *ToolName);
 	return false;
 }
 

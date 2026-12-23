@@ -44,6 +44,12 @@ public:
 	 */
 	static bool ApproveTool(const FString& ToolName, const TSharedRef<FJsonObject>& Params, FString& OutError);
 
+	/**
+	 * Gate for Claude Code's own tools (Write, Edit, MultiEdit, NotebookEdit, Bash), called from the
+	 * PreToolUse hook. Returns true when allowed; otherwise fills OutReason for the CLI.
+	 */
+	static bool ApproveCliTool(const FString& ToolName, const TSharedPtr<FJsonObject>& ToolInput, FString& OutReason);
+
 private:
 	/** Keys the user chose "Permitir sempre nesta sessão" for */
 	static TSet<FString> SessionApprovals;

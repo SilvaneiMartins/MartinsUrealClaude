@@ -50,6 +50,9 @@ private:
 	/** Handle GET /mcp/project_context - Return full project context (classes, source, actors) */
 	bool HandleProjectContext(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
 
+	/** Handle POST /claude/permission - PreToolUse hook of the Claude Code CLI; answers allow/deny */
+	bool HandleCliPermission(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete);
+
 	/** Helper to create JSON response */
 	TUniquePtr<FHttpServerResponse> CreateJsonResponse(const FString& JsonContent, EHttpServerResponseCodes Code = EHttpServerResponseCodes::Ok);
 
@@ -65,6 +68,7 @@ private:
 	FHttpRouteHandle ExecuteToolHandle;
 	FHttpRouteHandle StatusHandle;
 	FHttpRouteHandle ProjectContextHandle;
+	FHttpRouteHandle CliPermissionHandle;
 
 	/** Tool registry */
 	TSharedPtr<FMCPToolRegistry> ToolRegistry;

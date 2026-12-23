@@ -48,6 +48,16 @@ public:
 	UPROPERTY(EditAnywhere, Config, Category="Tools", meta=(DisplayName="Auto-approve destructive tools"))
 	bool bAutoApproveDestructiveTools = false;
 
+	/**
+	 * Skip the approval dialog for Claude Code's own tools: Write / Edit / MultiEdit / NotebookEdit
+	 * (changing project files) and Bash (running shell commands).
+	 *
+	 * When OFF (default) each call asks "Permitir / Permitir sempre nesta sessão / Negar" through a
+	 * PreToolUse hook that calls back into the editor. Takes effect on the next message.
+	 */
+	UPROPERTY(EditAnywhere, Config, Category="Tools", meta=(DisplayName="Auto-approve Claude Code file edits and commands"))
+	bool bAutoApproveClaudeCodeEdits = false;
+
 	/** When a Live Coding compile fails, show a notification offering to open the chat with the compiler errors attached. */
 	UPROPERTY(EditAnywhere, Config, Category="Errors", meta=(DisplayName="Offer help when Live Coding fails"))
 	bool bOfferHelpOnLiveCodingErrors = true;

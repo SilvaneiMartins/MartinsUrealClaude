@@ -106,6 +106,9 @@ struct UNREALCLAUDE_API FClaudeRequestConfig
 	/** Skip permission prompts (--dangerously-skip-permissions) */
 	bool bSkipPermissions = true;
 
+	/** Ask the editor before Write / Edit / Bash via a PreToolUse hook (works even with bSkipPermissions) */
+	bool bApproveFileEdits = false;
+
 	/** Model alias or full model name passed to --model (empty = CLI default) */
 	FString Model;
 

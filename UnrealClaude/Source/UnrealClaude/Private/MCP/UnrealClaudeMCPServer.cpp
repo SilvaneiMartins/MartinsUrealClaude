@@ -2,6 +2,7 @@
 
 #include "UnrealClaudeMCPServer.h"
 #include "MCPToolRegistry.h"
+#include "ClaudeApprovalDialog.h"
 #include "MCPResponseFormatter.h"
 #include "UnrealClaudeModule.h"
 #include "UnrealClaudeConstants.h"
@@ -95,6 +96,10 @@ void FUnrealClaudeMCPServer::Stop()
 		{
 			HttpRouter->UnbindRoute(ProjectContextHandle);
 		}
+		if (CliPermissionHandle.IsValid())
+		{
+			HttpRouter->UnbindRoute(CliPermissionHandle);
+		}
 	}
 
 	bIsRunning = false;
@@ -131,6 +136,49 @@ void FUnrealClaudeMCPServer::SetupRoutes()
 		EHttpServerRequestVerbs::VERB_GET,
 		FHttpRequestHandler::CreateRaw(this, &FUnrealClaudeMCPServer::HandleProjectContext)
 	);
+
+	CliPermissionHandle = HttpRouter->BindRoute(
+		FHttpPath(TEXT("/claude/permission")),
+		EHttpServerRequestVerbs::VERB_POST,
+		FHttpRequestHandler::CreateRaw(this, &FUnrealClaudeMCPServer::HandleCliPermission)
+	);
+}
+
+bool FUnrealClaudeMCPServer::HandleCliPermission(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete)
+{
+	// Body is the hook input: { "tool_name": "Edit", "tool_input": { ... }, ... }
+	TArray<uint8> NullTerminatedBody = Request.Body;
+	NullTerminatedBody.Add(0);
+	const FString BodyString = UTF8_TO_TCHAR(reinterpret_cast<const char*>(NullTerminatedBody.GetData()));
+
+	TSharedPtr<FJsonObject> HookInput;
+	const TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(BodyString);
+	FString ToolName;
+	bool bAllowed = false;
+	FString Reason = TEXT("Invalid permission request");
+
+	if (FJsonSerializer::Deserialize(Reader, HookInput) && HookInput.IsValid() && HookInput->TryGetStringField(TEXT("tool_name"), ToolName))
+	{
+		const TSharedPtr<FJsonObject>* ToolInput = nullptr;
+		HookInput->TryGetObjectField(TEXT("tool_input"), ToolInput);
+		bAllowed = FClaudeApprovalDialog::ApproveCliTool(ToolName, ToolInput ? *ToolInput : nullptr, Reason);
+	}
+
+	// PreToolUse hook output (https://code.claude.com/docs/en/hooks)
+	TSharedRef<FJsonObject> Decision = MakeShared<FJsonObject>();
+	Decision->SetStringField(TEXT("hookEventName"), TEXT("PreToolUse"));
+	Decision->SetStringField(TEXT("permissionDecision"), bAllowed ? TEXT("allow") : TEXT("deny"));
+	Decision->SetStringField(TEXT("permissionDecisionReason"), bAllowed ? TEXT("Approved in the Unreal Editor") : Reason);
+
+	TSharedRef<FJsonObject> ResponseJson = MakeShared<FJsonObject>();
+	ResponseJson->SetObjectField(TEXT("hookSpecificOutput"), Decision);
+
+	FString JsonString;
+	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&JsonString);
+	FJsonSerializer::Serialize(ResponseJson, Writer);
+
+	OnComplete(CreateJsonResponse(JsonString));
+	return true;
 }
 
 bool FUnrealClaudeMCPServer::HandleListTools(const FHttpServerRequest& Request, const FHttpResultCallback& OnComplete)

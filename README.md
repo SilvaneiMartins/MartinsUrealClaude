@@ -297,7 +297,11 @@ Antes de ações difíceis de reverter, o Claude pede a sua aprovação com **Pe
 - excluir atores (`delete_actors`);
 - excluir, renomear, mover ou reimportar assets, e alterar propriedades de assets (ferramenta `asset`). Excluir, renomear e mover mexem em arquivos no disco e **não podem ser desfeitos com Ctrl+Z**;
 - alterar parâmetros de Material Instance ou trocar materiais de Skeletal Mesh, o que afeta todos os atores que usam o asset;
-- executar scripts e comandos de console.
+- executar scripts e comandos de console;
+- criar, editar ou substituir arquivos do projeto (ferramentas Write, Edit, MultiEdit e NotebookEdit do Claude Code). O diálogo mostra o caminho do arquivo e o trecho que vai mudar;
+- executar comandos no terminal (Bash), com o comando completo no diálogo.
+
+Arquivos e terminal passam por um hook `PreToolUse` do Claude Code: antes de cada chamada, o CLI envia o pedido ao editor em `http://localhost:3000/claude/permission` e espera a sua resposta. Se o editor não responder, a ação é bloqueada. A configuração do hook é gerada em `Saved/UnrealClaude/permission-hook.json` a cada mensagem. Os hooks do Claude Code rodam no bash, então no Windows é preciso ter o Git Bash instalado, como o próprio Claude Code já exige.
 
 "Permitir sempre nesta sessão" vale até você fechar o editor, separado por tipo de ação. Por exemplo, permitir scripts Python não permite C++. Fechar o diálogo no X conta como **Negar**, e o Claude é avisado para não repetir a ação.
 
@@ -334,6 +338,7 @@ Em **Project Settings → Plugins → Unreal Claude**:
 
 - **Aprovação automática da execução de scripts** (desativada por padrão) — quando ativada, todo script Python, C++, de console ou Editor Utility iniciado pela ponte MCP ou pelo chat integrado é executado sem exibir a caixa de diálogo de permissão. Cada execução aprovada automaticamente gera uma entrada `LogUnrealClaude` com seu tipo e descrição para manter o registro de auditoria. Esse recurso foi pensado para fluxos de trabalho confiáveis com MCP ou agentes, nos quais a confirmação de cada script gera atrito. **Ative-o somente em máquinas e projetos cujos clientes conectados sejam confiáveis.**
 - **Aprovação automática de ferramentas destrutivas** (desativada por padrão) — pula o diálogo de aprovação das ações listadas em [Aprovação de ações destrutivas](#aprovação-de-ações-destrutivas). Cada aprovação automática também fica registrada em `LogUnrealClaude`.
+- **Aprovação automática de edições e comandos do Claude Code** (desativada por padrão) — deixa o Claude criar e editar arquivos e rodar comandos de terminal sem perguntar, como era antes. Vale a partir da próxima mensagem.
 
 A configuração é salva em `Config/DefaultEditor.ini`, na seção `[/Script/UnrealClaude.UnrealClaudeSettings]`.
 

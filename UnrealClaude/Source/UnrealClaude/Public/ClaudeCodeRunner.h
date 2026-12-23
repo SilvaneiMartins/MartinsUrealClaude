@@ -53,6 +53,9 @@ public:
 
 private:
 	FString BuildCommandLine(const FClaudeRequestConfig& Config);
+
+	/** Saved/UnrealClaude/permission-hook.json for --settings (PreToolUse hook -> editor approval); empty on failure */
+	static FString WritePermissionHookSettings();
 	void ExecuteProcess();
 	void CleanupHandles();
 

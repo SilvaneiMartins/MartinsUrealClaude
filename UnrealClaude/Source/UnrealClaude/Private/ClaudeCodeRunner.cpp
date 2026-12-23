@@ -318,6 +318,44 @@ static FString GetPluginDirectory()
 	return FString();
 }
 
+FString FClaudeCodeRunner::WritePermissionHookSettings()
+{
+	// The hook runs in bash (Git Bash on Windows). If the editor doesn't answer, exit 2 blocks the call.
+	const FString HookCommand = FString::Printf(
+		TEXT("curl -s -f -m 900 -X POST -H \"Content-Type: application/json\" --data-binary @- http://localhost:%d/claude/permission")
+		TEXT(" || { echo \"O Unreal Editor nao respondeu ao pedido de aprovacao; acao bloqueada.\" >&2; exit 2; }"),
+		UnrealClaudeConstants::MCPServer::DefaultPort);
+
+	TSharedRef<FJsonObject> Hook = MakeShared<FJsonObject>();
+	Hook->SetStringField(TEXT("type"), TEXT("command"));
+	Hook->SetStringField(TEXT("command"), HookCommand);
+	Hook->SetNumberField(TEXT("timeout"), 900);
+
+	TSharedRef<FJsonObject> Matcher = MakeShared<FJsonObject>();
+	Matcher->SetStringField(TEXT("matcher"), TEXT("Write|Edit|MultiEdit|NotebookEdit|Bash"));
+	Matcher->SetArrayField(TEXT("hooks"), TArray<TSharedPtr<FJsonValue>>{ MakeShared<FJsonValueObject>(Hook) });
+
+	TSharedRef<FJsonObject> Hooks = MakeShared<FJsonObject>();
+	Hooks->SetArrayField(TEXT("PreToolUse"), TArray<TSharedPtr<FJsonValue>>{ MakeShared<FJsonValueObject>(Matcher) });
+
+	TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
+	Root->SetObjectField(TEXT("hooks"), Hooks);
+
+	FString Json;
+	const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Json);
+	FJsonSerializer::Serialize(Root, Writer);
+
+	const FString Dir = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("UnrealClaude"));
+	IFileManager::Get().MakeDirectory(*Dir, true);
+	const FString Path = FPaths::ConvertRelativePathToFull(FPaths::Combine(Dir, TEXT("permission-hook.json")));
+	if (!FFileHelper::SaveStringToFile(Json, *Path, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+	{
+		UE_LOG(LogUnrealClaude, Warning, TEXT("Failed to write permission hook settings to: %s"), *Path);
+		return FString();
+	}
+	return Path.Replace(TEXT("\\"), TEXT("/"));
+}
+
 FString FClaudeCodeRunner::BuildCommandLine(const FClaudeRequestConfig& Config)
 {
 	FString CommandLine;
@@ -332,6 +370,17 @@ FString FClaudeCodeRunner::BuildCommandLine(const FClaudeRequestConfig& Config)
 	if (Config.bSkipPermissions)
 	{
 		CommandLine += TEXT("--dangerously-skip-permissions ");
+	}
+
+	// Write / Edit / Bash ask the editor first: a PreToolUse hook posts the call to the plugin's HTTP
+	// server, which shows the approval dialog and answers allow/deny. Hooks run even in bypass mode.
+	if (Config.bApproveFileEdits)
+	{
+		const FString HookSettingsPath = WritePermissionHookSettings();
+		if (!HookSettingsPath.IsEmpty())
+		{
+			CommandLine += FString::Printf(TEXT("--settings \"%s\" "), *HookSettingsPath);
+		}
 	}
 
 	// Model / effort selection. Values end up on the command line, so only accept

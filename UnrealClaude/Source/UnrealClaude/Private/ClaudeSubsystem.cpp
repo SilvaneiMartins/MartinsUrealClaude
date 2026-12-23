@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "ClaudeSubsystem.h"
+#include "UnrealClaudeSettings.h"
 #include "ClaudeCodeRunner.h"
 #include "ClaudeSessionManager.h"
 #include "ProjectContext.h"
@@ -99,6 +100,8 @@ bool FClaudeCodeSubsystem::SendPrompt(
 	Config.WorkingDirectory = FPaths::ProjectDir();
 	Config.bSkipPermissions = true;
 	Config.AllowedTools = { TEXT("Read"), TEXT("Write"), TEXT("Edit"), TEXT("Grep"), TEXT("Glob"), TEXT("Bash") };
+	const UUnrealClaudeSettings* Settings = GetDefault<UUnrealClaudeSettings>();
+	Config.bApproveFileEdits = !(Settings && Settings->bAutoApproveClaudeCodeEdits);
 
 	Config.AttachedImagePaths = Options.AttachedImagePaths;
 	Config.Model = Options.Model;
