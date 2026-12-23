@@ -31,6 +31,7 @@
 #include "Misc/FileHelper.h"
 #include "IImageWrapperModule.h"
 #include "IImageWrapper.h"
+#include "ClaudeLogCapture.h"
 #include "Input/DragAndDrop.h"
 #include "DragAndDrop/AssetDragDropOp.h"
 #include "DragAndDrop/ActorDragDropOp.h"
@@ -131,52 +132,15 @@ void SClaudeInputArea::Construct(const FArguments& InArgs)
 					.Visibility(EVisibility::Collapsed)
 				]
 
-				// Selection context chip (only while a selection is attached); hover shows exactly what is sent
+				// Context chips (selection, log errors...); hover shows exactly what is sent
 				+ SVerticalBox::Slot()
 				.AutoHeight()
-				.HAlign(HAlign_Left)
 				.Padding(0.0f, 0.0f, 0.0f, 6.0f)
 				[
-					SNew(SBorder)
-					.Visibility_Lambda([this]() { return SelectionContext.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
-					.BorderImage(&ClaudeComposerStyle::ChipBrush())
-					.Padding(FMargin(8.0f, 2.0f, 2.0f, 2.0f))
-					.ToolTipText_Lambda([this]() { return FText::FromString(SelectionContext.PromptContext); })
-					[
-						SNew(SHorizontalBox)
-
-						+ SHorizontalBox::Slot()
-						.AutoWidth()
-						.VAlign(VAlign_Center)
-						[
-							SNew(STextBlock)
-							.Text_Lambda([this]() { return FText::Format(LOCTEXT("SelectionChip", "Seleção: {0}"), FText::FromString(SelectionContext.Summary)); })
-							.TextStyle(FAppStyle::Get(), "SmallText")
-							.ColorAndOpacity(FSlateColor(FLinearColor::White))
-						]
-
-						+ SHorizontalBox::Slot()
-						.AutoWidth()
-						.VAlign(VAlign_Center)
-						.Padding(4.0f, 0.0f, 0.0f, 0.0f)
-						[
-							SNew(SButton)
-							.ButtonStyle(FAppStyle::Get(), "SimpleButton")
-							.ContentPadding(FMargin(4.0f, 0.0f))
-							.IsFocusable(false)
-							.ToolTipText(LOCTEXT("RemoveSelectionTip", "Não enviar a seleção"))
-							.OnClicked_Lambda([this]()
-							{
-								ClearSelectionContext();
-								return FReply::Handled();
-							})
-							[
-								SNew(STextBlock)
-								.Text(LOCTEXT("RemoveSelection", "×"))
-								.ColorAndOpacity(FSlateColor(FLinearColor(0.8f, 0.8f, 0.85f)))
-							]
-						]
-					]
+					SAssignNew(ContextChips, SWrapBox)
+					.UseAllottedSize(true)
+					.InnerSlotPadding(FVector2D(4.0f, 4.0f))
+					.Visibility(EVisibility::Collapsed)
 				]
 
 				// Text input grows with its content up to MaxInputHeight, then scrolls
@@ -243,6 +207,14 @@ void SClaudeInputArea::Construct(const FArguments& InArgs)
 								LOCTEXT("UseSelection", "Usar seleção"),
 								LOCTEXT("UseSelectionTip", "Enviar os atores selecionados no nível (classe, transform, componentes) e os assets selecionados no Content Browser como contexto da próxima mensagem"),
 								FOnClicked::CreateSP(this, &SClaudeInputArea::HandleUseSelectionClicked))
+						]
+
+						+ SWrapBox::Slot()
+						[
+							MakeFooterButton(
+								LOCTEXT("AttachLog", "Anexar log"),
+								LOCTEXT("AttachLogTip", "Enviar os erros e warnings recentes do Output Log como contexto da próxima mensagem"),
+								FOnClicked::CreateSP(this, &SClaudeInputArea::HandleAttachLogClicked))
 						]
 
 						+ SWrapBox::Slot()
@@ -366,25 +338,120 @@ void SClaudeInputArea::ClearText()
 		InputTextBox->SetText(FText::GetEmpty());
 	}
 	ClearAttachedImages();
-	ClearSelectionContext();
+	ClearContextItems();
 }
 
-void SClaudeInputArea::ClearSelectionContext()
+void SClaudeInputArea::AddContextItem(const FComposerContextItem& Item)
 {
-	SelectionContext = FEditorSelectionSnapshot();
+	// Same key replaces the old snapshot, so a chip always reflects the latest capture
+	const int32 Existing = ContextItems.IndexOfByPredicate([&Item](const FComposerContextItem& Other) { return Other.Key == Item.Key; });
+	if (Existing != INDEX_NONE)
+	{
+		ContextItems[Existing] = Item;
+	}
+	else
+	{
+		ContextItems.Add(Item);
+	}
+	RebuildContextChips();
+}
+
+void SClaudeInputArea::RemoveContextItem(const FString& Key)
+{
+	ContextItems.RemoveAll([&Key](const FComposerContextItem& Item) { return Item.Key == Key; });
+	RebuildContextChips();
+}
+
+void SClaudeInputArea::ClearContextItems()
+{
+	ContextItems.Empty();
+	RebuildContextChips();
+}
+
+void SClaudeInputArea::RebuildContextChips()
+{
+	if (!ContextChips.IsValid())
+	{
+		return;
+	}
+
+	ContextChips->ClearChildren();
+	ContextChips->SetVisibility(ContextItems.Num() > 0 ? EVisibility::Visible : EVisibility::Collapsed);
+
+	for (const FComposerContextItem& Item : ContextItems)
+	{
+		const FString Key = Item.Key;
+		ContextChips->AddSlot()
+		[
+			SNew(SBorder)
+			.BorderImage(&ClaudeComposerStyle::ChipBrush())
+			.Padding(FMargin(8.0f, 2.0f, 2.0f, 2.0f))
+			.ToolTipText(FText::FromString(Item.PromptContext))
+			[
+				SNew(SHorizontalBox)
+
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				.VAlign(VAlign_Center)
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(Item.Label))
+					.TextStyle(FAppStyle::Get(), "SmallText")
+					.ColorAndOpacity(FSlateColor(FLinearColor::White))
+				]
+
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				.VAlign(VAlign_Center)
+				.Padding(4.0f, 0.0f, 0.0f, 0.0f)
+				[
+					SNew(SButton)
+					.ButtonStyle(FAppStyle::Get(), "SimpleButton")
+					.ContentPadding(FMargin(4.0f, 0.0f))
+					.IsFocusable(false)
+					.ToolTipText(LOCTEXT("RemoveContextTip", "Não enviar este contexto"))
+					.OnClicked_Lambda([this, Key]()
+					{
+						RemoveContextItem(Key);
+						return FReply::Handled();
+					})
+					[
+						SNew(STextBlock)
+						.Text(LOCTEXT("RemoveContext", "×"))
+						.ColorAndOpacity(FSlateColor(FLinearColor(0.8f, 0.8f, 0.85f)))
+					]
+				]
+			]
+		];
+	}
 }
 
 FReply SClaudeInputArea::HandleUseSelectionClicked()
 {
-	FEditorSelectionSnapshot Snapshot = FEditorSelectionContext::Capture();
+	const FEditorSelectionSnapshot Snapshot = FEditorSelectionContext::Capture();
 	if (Snapshot.IsEmpty())
 	{
 		ShowComposerNotification(LOCTEXT("NothingSelected", "Nada selecionado. Selecione atores no nível ou assets no Content Browser e clique de novo."));
 	}
 	else
 	{
-		// Clicking again replaces the snapshot, so the chip always reflects the latest click
-		SelectionContext = MoveTemp(Snapshot);
+		AddContextItem({ TEXT("selection"), TEXT("Seleção: ") + Snapshot.Summary, Snapshot.PromptContext });
+	}
+	SetFocusToInputBox();
+	return FReply::Handled();
+}
+
+FReply SClaudeInputArea::HandleAttachLogClicked()
+{
+	// Everything still in the capture buffer (the most recent problems since the editor started)
+	const FLogErrorContext Log = FClaudeLogCapture::Get().BuildContext(0, TEXT("erros recentes desta sessão do editor"));
+	if (Log.IsEmpty())
+	{
+		ShowComposerNotification(LOCTEXT("NoLogErrors", "Nenhum erro ou warning no Output Log desde que o editor abriu."));
+	}
+	else
+	{
+		AddContextItem({ TEXT("log"), TEXT("Log: ") + Log.Summary, Log.PromptContext });
 	}
 	SetFocusToInputBox();
 	return FReply::Handled();

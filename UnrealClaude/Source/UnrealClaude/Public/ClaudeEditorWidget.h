@@ -111,7 +111,16 @@ public:
 	/** Tracks the panel width to switch between the wide and compact (docked) layouts */
 	virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override;
 
+	/**
+	 * Open the chat panel, attach a context chip and suggest a question (used by the error notifications).
+	 * The question is only written when the input is empty, so a draft is never lost; nothing is sent.
+	 */
+	static void AskForHelp(const FString& ContextKey, const FString& Label, const FString& PromptContext, const FString& SuggestedPrompt);
+
 private:
+	/** Most recently constructed panel (there is one chat tab) */
+	static TWeakPtr<SClaudeEditorWidget> ActiveInstance;
+
 	/** Narrow layout, e.g. docked beside Details */
 	bool IsCompact() const { return PanelWidth < 640.0f; }
 

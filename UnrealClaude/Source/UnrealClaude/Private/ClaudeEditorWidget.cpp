@@ -334,8 +334,32 @@ EActiveTimerReturnType SCopyButton::TickFeedback(double InCurrentTime, float InD
 // SClaudeEditorWidget
 // ============================================================================
 
+TWeakPtr<SClaudeEditorWidget> SClaudeEditorWidget::ActiveInstance;
+
+void SClaudeEditorWidget::AskForHelp(const FString& ContextKey, const FString& Label, const FString& PromptContext, const FString& SuggestedPrompt)
+{
+	// Spawning the tab constructs the widget synchronously, so ActiveInstance is set right after
+	FUnrealClaudeModule::OpenChatPanel();
+
+	TSharedPtr<SClaudeEditorWidget> Widget = ActiveInstance.Pin();
+	if (!Widget.IsValid() || !Widget->InputArea.IsValid())
+	{
+		UE_LOG(LogUnrealClaude, Warning, TEXT("AskForHelp: chat panel is not available"));
+		return;
+	}
+
+	Widget->InputArea->AddContextItem({ ContextKey, Label, PromptContext });
+	if (Widget->CurrentInputText.TrimStartAndEnd().IsEmpty())
+	{
+		Widget->InputArea->SetText(SuggestedPrompt);
+		Widget->CurrentInputText = SuggestedPrompt;
+	}
+	Widget->InputArea->SetFocusToInputBox();
+}
+
 void SClaudeEditorWidget::Construct(const FArguments& InArgs)
 {
+	ActiveInstance = SharedThis(this);
 	LoadPreferences();
 
 	ChildSlot
@@ -872,21 +896,24 @@ void SClaudeEditorWidget::SendMessage()
 		}
 	}
 
-	// Selection captured with "Usar seleção": the bubble shows a short label, Claude gets the full description
-	const FEditorSelectionSnapshot Selection = InputArea.IsValid() ? InputArea->GetSelectionContext() : FEditorSelectionSnapshot();
-	if (!Selection.IsEmpty())
+	// Context chips (selection, log errors...): the bubble shows the chip labels, Claude gets the full text
+	TArray<FComposerContextItem> ContextItems;
+	if (InputArea.IsValid())
 	{
-		DisplayMessage += FString::Printf(TEXT("\n[Seleção anexada: %s]"), *Selection.Summary);
+		ContextItems = InputArea->GetContextItems();
+	}
+	FString ContextBlock;
+	for (const FComposerContextItem& Item : ContextItems)
+	{
+		DisplayMessage += FString::Printf(TEXT("\n[Anexado: %s]"), *Item.Label);
+		ContextBlock += Item.PromptContext + TEXT("\n");
 	}
 
 	AddMessage(DisplayMessage, true);
 
 	// Image-only sends still need a prompt or the API rejects the request
 	FString Prompt = bHasText ? CurrentInputText : TEXT("Please analyze this image.");
-	if (!Selection.IsEmpty())
-	{
-		Prompt = Selection.PromptContext + TEXT("\n") + Prompt;
-	}
+	Prompt = ContextBlock + Prompt;
 
 	if (InputArea.IsValid())
 	{

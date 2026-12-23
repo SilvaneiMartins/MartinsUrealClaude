@@ -8,6 +8,8 @@
 #include "ScriptExecutionManager.h"
 #include "MCP/UnrealClaudeMCPServer.h"
 #include "ProjectContext.h"
+#include "ClaudeLogCapture.h"
+#include "ClaudeErrorWatcher.h"
 
 #include "Framework/Docking/TabManager.h"
 #include "Framework/Docking/LayoutExtender.h"
@@ -33,26 +35,17 @@ void FUnrealClaudeModule::StartupModule()
 {
 	UE_LOG(LogUnrealClaude, Warning, TEXT("=== UnrealClaude BUILD 20260107-1450 THREAD_TESTS_DISABLED ==="));
 
+	// Capture errors from the start so "Anexar log" also sees what happened while the editor loaded
+	FClaudeLogCapture::Get().Start();
+	FClaudeErrorWatcher::Get().Start();
+
 	FUnrealClaudeCommands::Register();
 
 	PluginCommands = MakeShared<FUICommandList>();
 
 	PluginCommands->MapAction(
 		FUnrealClaudeCommands::Get().OpenClaudePanel,
-		FExecuteAction::CreateLambda([]()
-		{
-			// Invoke through the Level Editor's tab manager so the layout extension below
-			// places the tab next to Details instead of opening a floating window
-			FLevelEditorModule& LevelEditor = FModuleManager::LoadModuleChecked<FLevelEditorModule>("LevelEditor");
-			if (TSharedPtr<FTabManager> LevelEditorTabs = LevelEditor.GetLevelEditorTabManager())
-			{
-				LevelEditorTabs->TryInvokeTab(ClaudeTabName);
-			}
-			else
-			{
-				FGlobalTabmanager::Get()->TryInvokeTab(ClaudeTabName);
-			}
-		}),
+		FExecuteAction::CreateStatic(&FUnrealClaudeModule::OpenChatPanel),
 		FCanExecuteAction()
 	);
 
@@ -185,6 +178,9 @@ void FUnrealClaudeModule::ShutdownModule()
 
 	StopMCPServer();
 
+	FClaudeErrorWatcher::Get().Stop();
+	FClaudeLogCapture::Get().Stop();
+
 	UToolMenus::UnRegisterStartupCallback(this);
 	UToolMenus::UnregisterOwner(this);
 
@@ -196,6 +192,21 @@ void FUnrealClaudeModule::ShutdownModule()
 FUnrealClaudeModule& FUnrealClaudeModule::Get()
 {
 	return FModuleManager::LoadModuleChecked<FUnrealClaudeModule>("UnrealClaude");
+}
+
+void FUnrealClaudeModule::OpenChatPanel()
+{
+	// Invoke through the Level Editor's tab manager so the layout extension places
+	// the tab next to Details instead of opening a floating window
+	FLevelEditorModule& LevelEditor = FModuleManager::LoadModuleChecked<FLevelEditorModule>("LevelEditor");
+	if (TSharedPtr<FTabManager> LevelEditorTabs = LevelEditor.GetLevelEditorTabManager())
+	{
+		LevelEditorTabs->TryInvokeTab(ClaudeTabName);
+	}
+	else
+	{
+		FGlobalTabmanager::Get()->TryInvokeTab(ClaudeTabName);
+	}
 }
 
 bool FUnrealClaudeModule::IsAvailable()

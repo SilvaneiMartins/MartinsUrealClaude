@@ -23,6 +23,9 @@ public:
 	/** Check if module is available */
 	static bool IsAvailable();
 
+	/** Open (or focus) the chat tab, docked in the Level Editor */
+	static void OpenChatPanel();
+
 	/** Get the MCP server instance */
 	TSharedPtr<FUnrealClaudeMCPServer> GetMCPServer() const { return MCPServer; }
 

@@ -221,9 +221,26 @@ Como usar corretamente TObjectPtr<> em vez de ponteiros brutos no UE 5.8?
 | `Shift+Enter` | Insere uma nova linha |
 | `Escape` | Cancela a solicitação atual |
 
+Exemplos de pedidos que funcionam bem com o contexto do editor:
+
+- "Apertei Play e deu erro. Leia o Output Log, encontre a causa no código e me explique."
+- "Procure erros e warnings no Output Log desta sessão e agrupe por causa."
+- "O editor travou. Analise o último crash em Saved/Crashes."
+- "Compile o projeto com o Build.bat e me diga o que está quebrado." Esse demora alguns minutos, e o editor precisa estar fechado se for compilar o módulo do jogo.
+
 ### Usar a seleção do editor como contexto
 
 Selecione atores no nível e/ou assets no Content Browser e clique em **Usar seleção** na caixa de mensagem. Um chip como `Seleção: 3 atores, 1 asset` aparece acima do texto. Passe o mouse sobre ele para ver exatamente o que será enviado, ou clique em `×` para descartar. Na próxima mensagem, o Claude recebe o nome, a classe, o transform, a pasta e os componentes de cada ator, além do caminho e do tipo de cada asset. Assim você pode escrever coisas como "alinhe estes atores no eixo X".
+
+### Pedir ajuda com erros
+
+O plugin acompanha o Output Log enquanto o editor está aberto e guarda os erros e warnings mais recentes.
+
+- **Anexar log**, na caixa de mensagem, envia esses erros como contexto da próxima pergunta. Aparece um chip como `Log: 2 erros, 4 warnings`; passe o mouse sobre ele para ver o texto. Mensagens repetidas são agrupadas, por exemplo "Accessed None" a cada frame.
+- Quando o **Live Coding** falha, aparece uma notificação **Pedir ajuda ao Claude**. Ela abre o chat com os erros do compilador, tirados do log do UnrealBuildTool, e uma pergunta sugerida.
+- Quando um **teste do jogo (PIE)** termina com erros ou warnings de Blueprint, como "Accessed None", aparece a mesma notificação com os erros daquela sessão de jogo.
+
+Nada é enviado sozinho: você revisa a pergunta e aperta Enviar. As notificações podem ser desligadas em **Project Settings → Plugins → Unreal Claude → Errors**.
 
 ### Arrastar e soltar na caixa de mensagem
 

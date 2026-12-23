@@ -12,6 +12,20 @@ class SMultiLineEditableTextBox;
 class SHorizontalBox;
 class SScrollBox;
 class SButton;
+class SWrapBox;
+
+/** Extra context sent with the next message, shown as a removable chip above the text */
+struct FComposerContextItem
+{
+	/** Kind of context ("selection", "log", "livecoding", "pie"); adding the same key replaces the chip */
+	FString Key;
+
+	/** Chip text, e.g. "Seleção: 3 atores" */
+	FString Label;
+
+	/** Markdown block prepended to the prompt */
+	FString PromptContext;
+};
 
 DECLARE_DELEGATE(FOnInputAction)
 DECLARE_DELEGATE_OneParam(FOnTextChangedEvent, const FString&)
@@ -63,11 +77,17 @@ public:
 	/** Remove a specific attached image by index */
 	void RemoveAttachedImage(int32 Index);
 
-	/** Editor selection captured with "Usar seleção" (empty PromptContext when none) */
-	const FEditorSelectionSnapshot& GetSelectionContext() const { return SelectionContext; }
+	/** Context attached for the next message (selection, log errors...) */
+	const TArray<FComposerContextItem>& GetContextItems() const { return ContextItems; }
 
-	/** Drop the captured selection (chip "x", or after sending) */
-	void ClearSelectionContext();
+	/** Attach context; an item with the same Key is replaced */
+	void AddContextItem(const FComposerContextItem& Item);
+
+	/** Remove the chip with this key */
+	void RemoveContextItem(const FString& Key);
+
+	/** Drop all attached context (after sending) */
+	void ClearContextItems();
 
 	/** Set focus to the input text box (for IME support) */
 	void SetFocusToInputBox();
@@ -116,6 +136,12 @@ private:
 	/** Snapshot the current level / Content Browser selection as context for the next message */
 	FReply HandleUseSelectionClicked();
 
+	/** Attach the recent Output Log errors and warnings as context for the next message */
+	FReply HandleAttachLogClicked();
+
+	/** Rebuild the chip row from ContextItems */
+	void RebuildContextChips();
+
 	/** Open a file dialog and attach the chosen images */
 	FReply HandleAttachImageClicked();
 
@@ -157,8 +183,11 @@ private:
 	/** Timestamp of last text change (used to detect IME composition confirmation) */
 	double LastTextChangeTime = 0.0;
 
-	/** Selection captured by "Usar seleção", sent with the next message */
-	FEditorSelectionSnapshot SelectionContext;
+	/** Context sent with the next message, one chip each */
+	TArray<FComposerContextItem> ContextItems;
+
+	/** Row of context chips above the text input */
+	TSharedPtr<SWrapBox> ContextChips;
 
 	/** True while a supported drag hovers the composer (highlights the frame) */
 	bool bIsDragHovering = false;

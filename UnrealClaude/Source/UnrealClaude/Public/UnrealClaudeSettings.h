@@ -48,6 +48,14 @@ public:
 	UPROPERTY(EditAnywhere, Config, Category="Tools", meta=(DisplayName="Auto-approve destructive tools"))
 	bool bAutoApproveDestructiveTools = false;
 
+	/** When a Live Coding compile fails, show a notification offering to open the chat with the compiler errors attached. */
+	UPROPERTY(EditAnywhere, Config, Category="Errors", meta=(DisplayName="Offer help when Live Coding fails"))
+	bool bOfferHelpOnLiveCodingErrors = true;
+
+	/** When a Play In Editor session logs errors (or Blueprint runtime warnings such as "Accessed None"), offer to open the chat with them attached. */
+	UPROPERTY(EditAnywhere, Config, Category="Errors", meta=(DisplayName="Offer help when PIE logs errors"))
+	bool bOfferHelpOnPIEErrors = true;
+
 	virtual FName GetCategoryName() const override { return TEXT("Plugins"); }
 
 #if WITH_EDITOR
