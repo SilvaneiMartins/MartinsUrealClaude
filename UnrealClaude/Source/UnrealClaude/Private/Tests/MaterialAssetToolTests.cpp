@@ -155,12 +155,12 @@ bool FMCPToolMaterialGetInfoMissingPath::RunTest(const FString& Parameters)
 
 	TSharedRef<FJsonObject> Params = MakeShared<FJsonObject>();
 	Params->SetStringField(TEXT("operation"), TEXT("get_material_info"));
-	// Missing asset_path
+	// Missing material_path (and its legacy alias asset_path)
 
 	FMCPToolResult Result = Tool.Execute(Params);
 
-	TestFalse("Should fail without asset_path", Result.bSuccess);
-	TestTrue("Error should mention asset_path", Result.Message.Contains(TEXT("asset_path")));
+	TestFalse("Should fail without material_path", Result.bSuccess);
+	TestTrue("Error should mention material_path", Result.Message.Contains(TEXT("material_path")));
 
 	return true;
 }

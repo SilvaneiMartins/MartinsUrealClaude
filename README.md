@@ -449,6 +449,18 @@ npm test
 
 Os testes verificam a ponte sem exigir que o Unreal Editor esteja em execução.
 
+### Testes de automação do plugin
+
+O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
+
+No editor, abra **Tools → Session Frontend → Automation** e filtre por `UnrealClaude`. Para rodar sem abrir janela, com o editor fechado:
+
+```bash
+UnrealEditor-Cmd.exe "C:/caminho/Projeto.uproject" -ExecCmds="Automation RunTests UnrealClaude; Quit" -unattended -nullrhi -nosplash -nosound -abslog="testes.log"
+```
+
+O código de saída é 0 quando todos passam. No log, procure por `Result={Fail}`.
+
 ## Contribuição
 
 Sinta-se à vontade para criar um fork e adaptar o projeto às suas necessidades. Algumas áreas que podem ser aprimoradas:

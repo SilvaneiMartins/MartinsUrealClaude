@@ -139,6 +139,25 @@ public:
 		RecordPipeActivity();
 	}
 
+	/** Test-only: expose the private BuildCommandLine (also writes prompt files to Saved/UnrealClaude). */
+	FString TestOnly_BuildCommandLine(const FClaudeRequestConfig& Config)
+	{
+		return BuildCommandLine(Config);
+	}
+
+	/** Test-only: feed one NDJSON line; events go to OnEvent via the game thread task queue. */
+	void TestOnly_ParseNdjsonLine(const FString& Line, const FOnClaudeStreamEvent& OnEvent)
+	{
+		CurrentConfig.OnStreamEvent = OnEvent;
+		ParseAndEmitNdjsonLine(Line);
+	}
+
+	/** Test-only: text accumulated from assistant text blocks so far. */
+	const FString& TestOnly_GetAccumulatedText() const
+	{
+		return AccumulatedResponseText;
+	}
+
 	/** Test-only: expose MaybeFireSilenceWatchdog. */
 	bool TestOnly_MaybeFireSilenceWatchdog(double NowPlatformSeconds)
 	{
