@@ -90,3 +90,9 @@ UnrealClaude/Saved/UnrealClaude/test-output.txt
 
 export/
 UnrealEngine-release.zip
+
+# RECURSOS (só a pasta da raiz; UnrealClaude/Resources/ faz parte do plugin)
+/Resources/
+
+# Inteligencia Aritificial
+/MELHORIAS.md
