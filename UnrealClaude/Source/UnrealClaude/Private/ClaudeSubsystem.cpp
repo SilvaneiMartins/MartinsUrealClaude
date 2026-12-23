@@ -128,11 +128,14 @@ bool FClaudeCodeSubsystem::SendPrompt(
 
 	// Wrap the user's completion callback so we can persist the exchange before forwarding it
 	FOnClaudeResponse WrappedComplete;
-	WrappedComplete.BindLambda([this, Prompt, OnComplete](const FString& Response, bool bSuccess)
+	const FString DisplayPrompt = Options.DisplayPrompt;
+	const FString Model = Options.Model;
+	WrappedComplete.BindLambda([this, Prompt, DisplayPrompt, Model, OnComplete](const FString& Response, bool bSuccess)
 	{
 		if (bSuccess && SessionManager.IsValid())
 		{
-			SessionManager->AddExchange(Prompt, Response);
+			SessionManager->SetModel(Model);
+			SessionManager->AddExchange(Prompt, Response, DisplayPrompt);
 			SessionManager->SaveSession();
 		}
 		OnComplete.ExecuteIfBound(Response, bSuccess);
@@ -211,8 +214,9 @@ void FClaudeCodeSubsystem::ResetSession()
 {
 	if (SessionManager.IsValid())
 	{
-		SessionManager->ClearHistory();
+		// Delete first: clearing starts a new conversation id, which would point at a different file
 		SessionManager->DeleteSessionFile();
+		SessionManager->ClearHistory();
 	}
 }
 
@@ -258,6 +262,31 @@ FString FClaudeCodeSubsystem::GetSessionFilePath() const
 		return SessionManager->GetSessionFilePath();
 	}
 	return FString();
+}
+
+TArray<FClaudeConversationInfo> FClaudeCodeSubsystem::ListConversations() const
+{
+	return SessionManager.IsValid() ? SessionManager->ListConversations() : TArray<FClaudeConversationInfo>();
+}
+
+bool FClaudeCodeSubsystem::LoadConversation(const FString& Id)
+{
+	return SessionManager.IsValid() && SessionManager->LoadConversation(Id);
+}
+
+bool FClaudeCodeSubsystem::DeleteConversation(const FString& Id)
+{
+	return SessionManager.IsValid() && SessionManager->DeleteConversation(Id);
+}
+
+FString FClaudeCodeSubsystem::GetCurrentConversationId() const
+{
+	return SessionManager.IsValid() ? SessionManager->GetCurrentConversationId() : FString();
+}
+
+FString FClaudeCodeSubsystem::GetDisplayPrompt(int32 Index) const
+{
+	return SessionManager.IsValid() ? SessionManager->GetDisplayPrompt(Index) : FString();
 }
 
 FString FClaudeCodeSubsystem::BuildPromptWithHistory(const FString& NewPrompt) const

@@ -153,6 +153,15 @@ private:
 
 	/** Start a new session (clear history and saved session) */
 	void NewSession();
+
+	/** Open a conversation from the "Histórico" menu */
+	void OpenConversation(const FString& ConversationId);
+
+	/** Delete a conversation from the "Histórico" menu (asks for confirmation) */
+	void DeleteConversation(const FString& ConversationId);
+
+	/** Replace the chat display with the subsystem's current history */
+	void ShowLoadedConversation(const FString& Header);
 	
 	/** Handle response from Claude */
 	void OnClaudeResponse(const FString& Response, bool bSuccess);

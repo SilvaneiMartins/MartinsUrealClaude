@@ -6,6 +6,7 @@
 #include "IClaudeRunner.h"
 
 class FClaudeSessionManager;
+struct FClaudeConversationInfo;
 class FClaudeCodeRunner;
 
 /**
@@ -34,6 +35,9 @@ struct UNREALCLAUDE_API FClaudePromptOptions
 
 	/** Effort level (empty = CLI default) */
 	FString Effort;
+
+	/** What the chat bubble shows for this prompt (without attached context); saved for the history */
+	FString DisplayPrompt;
 
 	/** Default constructor with sensible defaults */
 	FClaudePromptOptions() = default;
@@ -108,6 +112,21 @@ public:
 
 	/** Get session file path */
 	FString GetSessionFilePath() const;
+
+	/** Saved conversations, most recent first */
+	TArray<FClaudeConversationInfo> ListConversations() const;
+
+	/** Make a saved conversation the current one (its history is sent with the next prompts) */
+	bool LoadConversation(const FString& Id);
+
+	/** Delete a saved conversation; deleting the current one starts a new conversation */
+	bool DeleteConversation(const FString& Id);
+
+	/** Id of the current conversation */
+	FString GetCurrentConversationId() const;
+
+	/** Chat text of exchange Index in the current history (prompt without attached context) */
+	FString GetDisplayPrompt(int32 Index) const;
 
 	/** Get the runner interface (for testing/mocking) */
 	IClaudeRunner* GetRunner() const;

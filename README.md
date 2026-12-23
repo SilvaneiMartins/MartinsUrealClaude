@@ -236,9 +236,15 @@ Selecione atores no nível e/ou assets no Content Browser e clique em **Usar sel
 
 ## Recursos
 
-### Persistência de sessões
+### Histórico de conversas
 
-As conversas são salvas automaticamente na pasta `Saved/UnrealClaude/` do projeto e restauradas quando o editor é aberto novamente. O contexto da conversa é mantido entre sessões.
+Cada conversa é salva automaticamente em `Saved/UnrealClaude/Conversations/`, um arquivo JSON por conversa, com título (tirado da primeira mensagem), data e modelo usado. No menu **Histórico** do painel:
+
+- clique numa conversa para abri-la. As próximas mensagens continuam a partir dela, com o contexto carregado;
+- use o **×** para excluir uma conversa, que pede confirmação;
+- **Abrir pasta das conversas** mostra os arquivos no Explorer.
+
+**Nova conversa** e **Limpar chat** começam uma conversa nova sem apagar as anteriores. **Opções → Restaurar última conversa** reabre a mais recente. Se o projeto tiver o `session.json` das versões antigas, ele é movido automaticamente para o histórico.
 
 ### Contexto do projeto
 

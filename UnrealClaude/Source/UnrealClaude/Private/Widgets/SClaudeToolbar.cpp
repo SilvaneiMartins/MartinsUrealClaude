@@ -3,6 +3,11 @@
 #include "SClaudeToolbar.h"
 #include "ClaudeAuthManager.h"
 #include "ClaudeCodeRunner.h"
+#include "ClaudeSubsystem.h"
+#include "ClaudeSessionManager.h"
+#include "Framework/Application/SlateApplication.h"
+#include "HAL/PlatformProcess.h"
+#include "HAL/FileManager.h"
 #include "Framework/MultiBox/MultiBoxBuilder.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SComboButton.h"
@@ -12,6 +17,7 @@
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SNullWidget.h"
 #include "Styling/AppStyle.h"
+#include "Styling/CoreStyle.h"
 
 #define LOCTEXT_NAMESPACE "UnrealClaude"
 
@@ -65,6 +71,8 @@ void SClaudeToolbar::Construct(const FArguments& InArgs)
 	OnRefreshContext = InArgs._OnRefreshContext;
 	OnRestoreSession = InArgs._OnRestoreSession;
 	OnNewSession = InArgs._OnNewSession;
+	OnOpenConversation = InArgs._OnOpenConversation;
+	OnDeleteConversation = InArgs._OnDeleteConversation;
 	OnClear = InArgs._OnClear;
 
 	ChildSlot
@@ -142,6 +150,22 @@ void SClaudeToolbar::Construct(const FArguments& InArgs)
 				.Text_Lambda([this]() { return bCompact.Get() ? LOCTEXT("NewSessionCompact", "+ Nova") : LOCTEXT("NewSession", "Nova conversa"); })
 				.OnClicked_Lambda([this]() { OnNewSession.ExecuteIfBound(); return FReply::Handled(); })
 				.ToolTipText(LOCTEXT("NewSessionTip", "Começar uma nova conversa (limpa o histórico enviado ao Claude)"))
+			]
+
+			// Saved conversations
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(0.0f, 0.0f, 4.0f, 0.0f)
+			[
+				SNew(SComboButton)
+				.OnGetMenuContent(this, &SClaudeToolbar::BuildHistoryMenu)
+				.ToolTipText(LOCTEXT("HistoryTip", "Abrir uma conversa anterior"))
+				.ButtonContent()
+				[
+					SNew(STextBlock)
+					.Text(LOCTEXT("History", "Histórico"))
+				]
 			]
 
 			// Overflow menu: context, session and view options
@@ -298,8 +322,8 @@ TSharedRef<SWidget> SClaudeToolbar::BuildOverflowMenu() const
 
 	MenuBuilder.BeginSection("Session", LOCTEXT("SessionSection", "Sessão"));
 	MenuBuilder.AddMenuEntry(
-		LOCTEXT("RestoreContext", "Restaurar sessão anterior"),
-		LOCTEXT("RestoreContextTip", "Carrega do disco a conversa da sessão anterior"),
+		LOCTEXT("RestoreContext", "Restaurar última conversa"),
+		LOCTEXT("RestoreContextTip", "Abre a conversa salva mais recente (as outras ficam em Histórico)"),
 		FSlateIcon(),
 		FUIAction(
 			FExecuteAction::CreateLambda([this]() { OnRestoreSession.ExecuteIfBound(); }),
@@ -323,6 +347,150 @@ TSharedRef<SWidget> SClaudeToolbar::BuildOverflowMenu() const
 		NAME_None,
 		EUserInterfaceActionType::ToggleButton);
 	MenuBuilder.EndSection();
+
+	return MenuBuilder.MakeWidget();
+}
+
+namespace
+{
+	/** "Hoje 14:05" / "Ontem 09:12" / "21/12 18:40" in local time */
+	FText FormatConversationTime(const FDateTime& Utc)
+	{
+		const FDateTime Local = Utc + (FDateTime::Now() - FDateTime::UtcNow());
+		const FDateTime Today = FDateTime::Now().GetDate();
+		const FString Time = Local.ToString(TEXT("%H:%M"));
+		if (Local.GetDate() == Today)
+		{
+			return FText::Format(LOCTEXT("ConversationToday", "Hoje {0}"), FText::FromString(Time));
+		}
+		if (Local.GetDate() == Today - FTimespan::FromDays(1))
+		{
+			return FText::Format(LOCTEXT("ConversationYesterday", "Ontem {0}"), FText::FromString(Time));
+		}
+		return FText::FromString(Local.ToString(TEXT("%d/%m %H:%M")));
+	}
+
+	constexpr int32 MaxConversationsInMenu = 30;
+}
+
+TSharedRef<SWidget> SClaudeToolbar::BuildHistoryMenu() const
+{
+	FMenuBuilder MenuBuilder(true, nullptr);
+
+	const TArray<FClaudeConversationInfo> Conversations = FClaudeCodeSubsystem::Get().ListConversations();
+	const FString CurrentId = FClaudeCodeSubsystem::Get().GetCurrentConversationId();
+
+	MenuBuilder.BeginSection("Conversations", LOCTEXT("ConversationsSection", "Conversas salvas"));
+	if (Conversations.Num() == 0)
+	{
+		MenuBuilder.AddWidget(
+			SNew(SBox)
+			.Padding(FMargin(8.0f, 4.0f))
+			[
+				SNew(STextBlock)
+				.Text(LOCTEXT("NoConversations", "Nenhuma conversa salva ainda."))
+				.ColorAndOpacity(FSlateColor::UseSubduedForeground())
+			],
+			FText::GetEmpty());
+	}
+
+	for (int32 i = 0; i < Conversations.Num() && i < MaxConversationsInMenu; ++i)
+	{
+		const FClaudeConversationInfo& Info = Conversations[i];
+		const bool bIsCurrent = Info.Id == CurrentId;
+		const FString Id = Info.Id;
+
+		const FText Title = Info.Title.IsEmpty() ? LOCTEXT("UntitledConversation", "(sem título)") : FText::FromString(Info.Title);
+		const FText Details = FText::Format(LOCTEXT("ConversationDetails", "{0}  ·  {1}  ·  {2} {2}|plural(one=troca,other=trocas)"),
+			FormatConversationTime(Info.LastUpdated), GetChoiceLabel(GetModelChoices(), Info.Model), Info.ExchangeCount);
+
+		// Custom row so each conversation gets its own delete button
+		MenuBuilder.AddWidget(
+			SNew(SHorizontalBox)
+
+			+ SHorizontalBox::Slot()
+			.FillWidth(1.0f)
+			[
+				SNew(SButton)
+				.ButtonStyle(FAppStyle::Get(), "SimpleButton")
+				.ContentPadding(FMargin(6.0f, 3.0f))
+				.ToolTipText(bIsCurrent ? LOCTEXT("CurrentConversationTip", "Conversa atual") : LOCTEXT("OpenConversationTip", "Abrir esta conversa"))
+				.OnClicked_Lambda([this, Id]()
+				{
+					FSlateApplication::Get().DismissAllMenus();
+					OnOpenConversation.ExecuteIfBound(Id);
+					return FReply::Handled();
+				})
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					[
+						SNew(STextBlock)
+						.Text(bIsCurrent ? FText::Format(LOCTEXT("CurrentConversationTitle", "● {0}"), Title) : Title)
+						.Font(FCoreStyle::GetDefaultFontStyle(bIsCurrent ? "Bold" : "Regular", 9))
+					]
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					[
+						SNew(STextBlock)
+						.Text(Details)
+						.TextStyle(FAppStyle::Get(), "SmallText")
+						.ColorAndOpacity(FSlateColor::UseSubduedForeground())
+					]
+				]
+			]
+
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			[
+				SNew(SButton)
+				.ButtonStyle(FAppStyle::Get(), "SimpleButton")
+				.ContentPadding(FMargin(6.0f, 2.0f))
+				.ToolTipText(LOCTEXT("DeleteConversationTip", "Excluir esta conversa"))
+				.OnClicked_Lambda([this, Id]()
+				{
+					FSlateApplication::Get().DismissAllMenus();
+					OnDeleteConversation.ExecuteIfBound(Id);
+					return FReply::Handled();
+				})
+				[
+					SNew(STextBlock)
+					.Text(LOCTEXT("DeleteConversation", "×"))
+					.ColorAndOpacity(FSlateColor::UseSubduedForeground())
+				]
+			],
+			FText::GetEmpty(),
+			true);
+	}
+
+	if (Conversations.Num() > MaxConversationsInMenu)
+	{
+		MenuBuilder.AddWidget(
+			SNew(SBox)
+			.Padding(FMargin(8.0f, 2.0f))
+			[
+				SNew(STextBlock)
+				.Text(FText::Format(LOCTEXT("MoreConversations", "... e mais {0} na pasta de conversas"), Conversations.Num() - MaxConversationsInMenu))
+				.TextStyle(FAppStyle::Get(), "SmallText")
+				.ColorAndOpacity(FSlateColor::UseSubduedForeground())
+			],
+			FText::GetEmpty());
+	}
+	MenuBuilder.EndSection();
+
+	MenuBuilder.AddMenuSeparator();
+	MenuBuilder.AddMenuEntry(
+		LOCTEXT("OpenConversationsFolder", "Abrir pasta das conversas"),
+		LOCTEXT("OpenConversationsFolderTip", "Saved/UnrealClaude/Conversations: um arquivo JSON por conversa"),
+		FSlateIcon(),
+		FUIAction(FExecuteAction::CreateLambda([]()
+		{
+			const FString Folder = FPaths::ConvertRelativePathToFull(FClaudeSessionManager::GetConversationsDirectory());
+			IFileManager::Get().MakeDirectory(*Folder, true);
+			FPlatformProcess::ExploreFolder(*Folder);
+		})));
 
 	return MenuBuilder.MakeWidget();
 }

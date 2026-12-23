@@ -34,6 +34,7 @@
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/PlatformApplicationMisc.h"
+#include "Misc/MessageDialog.h"
 
 #define LOCTEXT_NAMESPACE "UnrealClaude"
 
@@ -596,7 +597,9 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildToolbar()
 		.OnRefreshContext_Lambda([this]() { RefreshProjectContext(); })
 		.OnRestoreSession_Lambda([this]() { RestoreSession(); })
 		.OnNewSession_Lambda([this]() { NewSession(); })
-		.OnClear_Lambda([this]() { ClearChat(); });
+		.OnClear_Lambda([this]() { ClearChat(); })
+		.OnOpenConversation_Lambda([this](const FString& Id) { OpenConversation(Id); })
+		.OnDeleteConversation_Lambda([this](const FString& Id) { DeleteConversation(Id); });
 }
 
 TSharedRef<SWidget> SClaudeEditorWidget::BuildChatArea()
@@ -913,6 +916,7 @@ void SClaudeEditorWidget::SendMessage()
 	Options.AttachedImagePaths = ImagePaths;
 	Options.Model = SelectedModel;
 	Options.Effort = SelectedEffort;
+	Options.DisplayPrompt = DisplayMessage;
 
 	const bool bStarted = FClaudeCodeSubsystem::Get().SendPrompt(Prompt, OnComplete, Options);
 
@@ -1023,38 +1027,93 @@ void SClaudeEditorWidget::CancelRequest()
 
 void SClaudeEditorWidget::RestoreSession()
 {
-	FClaudeCodeSubsystem& Subsystem = FClaudeCodeSubsystem::Get();
-
-	if (Subsystem.LoadSession())
+	if (bIsWaitingForResponse)
 	{
-		if (ChatMessagesBox.IsValid())
-		{
-			ChatMessagesBox->ClearChildren();
-		}
+		AddMessage(TEXT("Aguarde a resposta atual terminar antes de trocar de conversa."), false);
+		return;
+	}
 
-		const TArray<TPair<FString, FString>>& History = Subsystem.GetHistory();
-
-		if (History.Num() > 0)
-		{
-			AddMessage(TEXT("Sessão anterior restaurada. O contexto foi carregado."), false);
-
-			for (const TPair<FString, FString>& Exchange : History)
-			{
-				AddMessage(Exchange.Key, true);   // User message
-				AddMessage(Exchange.Value, false); // Assistant response
-			}
-
-			AddMessage(FString::Printf(TEXT("%d trocas anteriores restauradas. Continue a conversa abaixo."), History.Num()), false);
-		}
-		else
-		{
-			AddMessage(TEXT("Arquivo de sessão carregado, mas sem mensagens."), false);
-		}
+	if (FClaudeCodeSubsystem::Get().LoadSession())
+	{
+		ShowLoadedConversation(TEXT("Conversa mais recente restaurada. O contexto foi carregado."));
 	}
 	else
 	{
 		AddMessage(TEXT("Não foi possível restaurar a sessão anterior. O arquivo pode estar corrompido ou inacessível."), false);
 	}
+}
+
+void SClaudeEditorWidget::OpenConversation(const FString& ConversationId)
+{
+	if (bIsWaitingForResponse)
+	{
+		AddMessage(TEXT("Aguarde a resposta atual terminar antes de trocar de conversa."), false);
+		return;
+	}
+
+	if (FClaudeCodeSubsystem::Get().LoadConversation(ConversationId))
+	{
+		ShowLoadedConversation(TEXT("Conversa anterior aberta. As próximas mensagens continuam a partir dela."));
+	}
+	else
+	{
+		AddMessage(TEXT("Não foi possível abrir esta conversa. O arquivo pode estar corrompido ou ter sido apagado."), false);
+	}
+}
+
+void SClaudeEditorWidget::DeleteConversation(const FString& ConversationId)
+{
+	FClaudeCodeSubsystem& Subsystem = FClaudeCodeSubsystem::Get();
+	const bool bIsCurrent = ConversationId == Subsystem.GetCurrentConversationId();
+	if (bIsCurrent && bIsWaitingForResponse)
+	{
+		AddMessage(TEXT("Aguarde a resposta atual terminar antes de excluir esta conversa."), false);
+		return;
+	}
+
+	const EAppReturnType::Type Answer = FMessageDialog::Open(EAppMsgType::YesNo,
+		LOCTEXT("ConfirmDeleteConversation", "Excluir esta conversa do histórico? O arquivo será apagado do disco."));
+	if (Answer != EAppReturnType::Yes)
+	{
+		return;
+	}
+
+	Subsystem.DeleteConversation(ConversationId);
+	if (bIsCurrent)
+	{
+		// The subsystem already started a fresh conversation; mirror that in the panel
+		NewSession();
+	}
+}
+
+void SClaudeEditorWidget::ShowLoadedConversation(const FString& Header)
+{
+	FClaudeCodeSubsystem& Subsystem = FClaudeCodeSubsystem::Get();
+
+	if (ChatMessagesBox.IsValid())
+	{
+		ChatMessagesBox->ClearChildren();
+	}
+	MessageHistory.Empty();
+	ResetStreamingState();
+
+	const TArray<TPair<FString, FString>>& History = Subsystem.GetHistory();
+	if (History.Num() == 0)
+	{
+		bHasUserMessages = false;
+		AddMessage(TEXT("Esta conversa não tem mensagens."), false);
+		return;
+	}
+
+	bHasUserMessages = true;
+	AddMessage(Header, false);
+	for (int32 i = 0; i < History.Num(); ++i)
+	{
+		// The bubble text, without the selection context that was sent along with it
+		AddMessage(Subsystem.GetDisplayPrompt(i), true);
+		AddMessage(History[i].Value, false);
+	}
+	ScrollToEnd();
 }
 
 void SClaudeEditorWidget::NewSession()

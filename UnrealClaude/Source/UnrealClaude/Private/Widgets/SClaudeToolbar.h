@@ -9,6 +9,7 @@
 DECLARE_DELEGATE(FOnToolbarAction)
 DECLARE_DELEGATE_OneParam(FOnCheckboxChanged, bool)
 DECLARE_DELEGATE_OneParam(FOnToolbarChoiceChanged, const FString&)
+DECLARE_DELEGATE_OneParam(FOnConversationAction, const FString& /*ConversationId*/)
 
 /** One selectable option in a toolbar dropdown (model or effort level) */
 struct FClaudeToolbarChoice
@@ -48,6 +49,9 @@ public:
 		SLATE_EVENT(FOnToolbarAction, OnRestoreSession)
 		SLATE_EVENT(FOnToolbarAction, OnNewSession)
 		SLATE_EVENT(FOnToolbarAction, OnClear)
+		/** "Histórico" menu: open or delete a saved conversation */
+		SLATE_EVENT(FOnConversationAction, OnOpenConversation)
+		SLATE_EVENT(FOnConversationAction, OnDeleteConversation)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
@@ -68,6 +72,7 @@ private:
 	static TSharedRef<SWidget> BuildChoiceMenu(const TArray<FClaudeToolbarChoice>& Choices, TAttribute<FString> Current, FOnToolbarChoiceChanged OnChanged);
 	TSharedRef<SWidget> BuildAuthMenu() const;
 	TSharedRef<SWidget> BuildOverflowMenu() const;
+	TSharedRef<SWidget> BuildHistoryMenu() const;
 
 	FText GetAuthBadgeText() const;
 	FSlateColor GetAuthBadgeColor() const;
@@ -85,4 +90,6 @@ private:
 	FOnToolbarAction OnRestoreSession;
 	FOnToolbarAction OnNewSession;
 	FOnToolbarAction OnClear;
+	FOnConversationAction OnOpenConversation;
+	FOnConversationAction OnDeleteConversation;
 };

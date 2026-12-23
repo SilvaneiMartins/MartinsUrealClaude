@@ -8,24 +8,110 @@
 #include "Misc/FileHelper.h"
 #include "HAL/FileManager.h"
 
+namespace
+{
+	constexpr int32 MaxTitleLength = 60;
+
+	FString MakeTitle(const FString& Prompt)
+	{
+		FString Line = Prompt.TrimStartAndEnd();
+		int32 NewLine;
+		if (Line.FindChar(TEXT('\n'), NewLine))
+		{
+			Line = Line.Left(NewLine).TrimEnd();
+		}
+		return Line.Len() > MaxTitleLength ? Line.Left(MaxTitleLength - 3) + TEXT("...") : Line;
+	}
+
+	TSharedPtr<FJsonObject> LoadJsonFile(const FString& Path)
+	{
+		FString JsonString;
+		if (!FFileHelper::LoadFileToString(JsonString, *Path))
+		{
+			return nullptr;
+		}
+		return FJsonUtils::Parse(JsonString);
+	}
+}
+
 FClaudeSessionManager::FClaudeSessionManager()
 	: MaxHistorySize(UnrealClaudeConstants::Session::MaxHistorySize)
+	, CurrentId(MakeConversationId())
+	, CreatedAt(FDateTime::UtcNow())
 {
 }
 
-void FClaudeSessionManager::AddExchange(const FString& Prompt, const FString& Response)
+FString FClaudeSessionManager::MakeConversationId()
 {
+	// Sortable by creation time; the GUID suffix keeps ids unique within the same second
+	return FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S-")) + FGuid::NewGuid().ToString(EGuidFormats::Digits).Left(8);
+}
+
+FString FClaudeSessionManager::GetConversationsDirectory()
+{
+	return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("UnrealClaude"), TEXT("Conversations"));
+}
+
+FString FClaudeSessionManager::GetConversationFilePath(const FString& Id)
+{
+	return FPaths::Combine(GetConversationsDirectory(), Id + TEXT(".json"));
+}
+
+FString FClaudeSessionManager::GetSessionFilePath() const
+{
+	return GetConversationFilePath(CurrentId);
+}
+
+void FClaudeSessionManager::MigrateLegacySession()
+{
+	const FString LegacyPath = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("UnrealClaude"), TEXT("session.json"));
+	if (!IFileManager::Get().FileExists(*LegacyPath))
+	{
+		return;
+	}
+
+	const FString Destination = GetConversationFilePath(
+		IFileManager::Get().GetTimeStamp(*LegacyPath).ToString(TEXT("%Y%m%d-%H%M%S-")) + TEXT("anterior"));
+	IFileManager::Get().MakeDirectory(*GetConversationsDirectory(), true);
+	if (IFileManager::Get().Move(*Destination, *LegacyPath))
+	{
+		UE_LOG(LogUnrealClaude, Log, TEXT("Migrated legacy session to conversation history: %s"), *Destination);
+	}
+}
+
+FString FClaudeSessionManager::GetDisplayPrompt(int32 Index) const
+{
+	if (DisplayPrompts.IsValidIndex(Index) && !DisplayPrompts[Index].IsEmpty())
+	{
+		return DisplayPrompts[Index];
+	}
+	return ConversationHistory.IsValidIndex(Index) ? ConversationHistory[Index].Key : FString();
+}
+
+void FClaudeSessionManager::AddExchange(const FString& Prompt, const FString& Response, const FString& DisplayPrompt)
+{
+	if (ConversationHistory.Num() == 0 && Title.IsEmpty())
+	{
+		Title = MakeTitle(DisplayPrompt.IsEmpty() ? Prompt : DisplayPrompt);
+	}
+
 	ConversationHistory.Add(TPair<FString, FString>(Prompt, Response));
+	DisplayPrompts.Add(DisplayPrompt);
 
 	while (ConversationHistory.Num() > MaxHistorySize)
 	{
 		ConversationHistory.RemoveAt(0);
+		DisplayPrompts.RemoveAt(0);
 	}
 }
 
 void FClaudeSessionManager::ClearHistory()
 {
 	ConversationHistory.Empty();
+	DisplayPrompts.Empty();
+	Title.Empty();
+	CurrentId = MakeConversationId();
+	CreatedAt = FDateTime::UtcNow();
 }
 
 void FClaudeSessionManager::DeleteSessionFile()
@@ -38,15 +124,12 @@ void FClaudeSessionManager::DeleteSessionFile()
 	}
 }
 
-FString FClaudeSessionManager::GetSessionFilePath() const
-{
-	FString SaveDir = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("UnrealClaude"));
-	return FPaths::Combine(SaveDir, TEXT("session.json"));
-}
-
 bool FClaudeSessionManager::HasSavedSession() const
 {
-	return IFileManager::Get().FileExists(*GetSessionFilePath());
+	MigrateLegacySession();
+	TArray<FString> Files;
+	IFileManager::Get().FindFiles(Files, *(GetConversationsDirectory() / TEXT("*.json")), true, false);
+	return Files.Num() > 0;
 }
 
 bool FClaudeSessionManager::SaveSession()
@@ -57,28 +140,28 @@ bool FClaudeSessionManager::SaveSession()
 	}
 
 	FString SessionPath = GetSessionFilePath();
-	FString SaveDir = FPaths::GetPath(SessionPath);
-
-	if (!IFileManager::Get().DirectoryExists(*SaveDir))
-	{
-		IFileManager::Get().MakeDirectory(*SaveDir, true);
-	}
+	IFileManager::Get().MakeDirectory(*GetConversationsDirectory(), true);
 
 	TSharedPtr<FJsonObject> RootObject = MakeShared<FJsonObject>();
+	RootObject->SetStringField(TEXT("id"), CurrentId);
+	RootObject->SetStringField(TEXT("title"), Title);
+	RootObject->SetStringField(TEXT("model"), Model);
+	RootObject->SetStringField(TEXT("created"), CreatedAt.ToIso8601());
+	RootObject->SetStringField(TEXT("last_updated"), FDateTime::UtcNow().ToIso8601());
 
 	TArray<TSharedPtr<FJsonValue>> MessagesArray;
-	for (const TPair<FString, FString>& Exchange : ConversationHistory)
+	for (int32 i = 0; i < ConversationHistory.Num(); ++i)
 	{
 		TSharedPtr<FJsonObject> MessageObject = MakeShared<FJsonObject>();
-		MessageObject->SetStringField(TEXT("user"), Exchange.Key);
-		MessageObject->SetStringField(TEXT("assistant"), Exchange.Value);
+		MessageObject->SetStringField(TEXT("user"), ConversationHistory[i].Key);
+		MessageObject->SetStringField(TEXT("assistant"), ConversationHistory[i].Value);
+		if (DisplayPrompts.IsValidIndex(i) && !DisplayPrompts[i].IsEmpty())
+		{
+			MessageObject->SetStringField(TEXT("display"), DisplayPrompts[i]);
+		}
 		MessagesArray.Add(MakeShared<FJsonValueObject>(MessageObject));
 	}
-
 	RootObject->SetArrayField(TEXT("messages"), MessagesArray);
-
-	FString Timestamp = FDateTime::UtcNow().ToString(TEXT("%Y-%m-%dT%H:%M:%SZ"));
-	RootObject->SetStringField(TEXT("last_updated"), Timestamp);
 
 	FString JsonString = FJsonUtils::Stringify(RootObject, true);
 	if (JsonString.IsEmpty())
@@ -99,59 +182,125 @@ bool FClaudeSessionManager::SaveSession()
 
 bool FClaudeSessionManager::LoadSession()
 {
-	FString SessionPath = GetSessionFilePath();
-
-	if (!IFileManager::Get().FileExists(*SessionPath))
+	const TArray<FClaudeConversationInfo> Conversations = ListConversations();
+	if (Conversations.Num() == 0)
 	{
-		UE_LOG(LogUnrealClaude, Log, TEXT("No previous session found at: %s"), *SessionPath);
+		UE_LOG(LogUnrealClaude, Log, TEXT("No previous conversation found in: %s"), *GetConversationsDirectory());
 		return false;
 	}
+	return LoadConversation(Conversations[0].Id);
+}
 
-	FString JsonString;
-	if (!FFileHelper::LoadFileToString(JsonString, *SessionPath))
+TArray<FClaudeConversationInfo> FClaudeSessionManager::ListConversations() const
+{
+	MigrateLegacySession();
+
+	TArray<FString> Files;
+	IFileManager::Get().FindFiles(Files, *(GetConversationsDirectory() / TEXT("*.json")), true, false);
+
+	TArray<FClaudeConversationInfo> Result;
+	for (const FString& File : Files)
 	{
-		UE_LOG(LogUnrealClaude, Error, TEXT("Failed to load session from: %s"), *SessionPath);
-		return false;
+		const FString Path = GetConversationsDirectory() / File;
+		const TSharedPtr<FJsonObject> Root = LoadJsonFile(Path);
+		if (!Root.IsValid())
+		{
+			continue;
+		}
+
+		FClaudeConversationInfo Info;
+		Info.Id = FPaths::GetBaseFilename(File);
+		FJsonUtils::GetStringField(Root, TEXT("title"), Info.Title);
+		FJsonUtils::GetStringField(Root, TEXT("model"), Info.Model);
+
+		TArray<TSharedPtr<FJsonValue>> Messages;
+		FJsonUtils::GetArrayField(Root, TEXT("messages"), Messages);
+		Info.ExchangeCount = Messages.Num();
+
+		// Files from before the history feature have no title: derive it from the first message
+		if (Info.Title.IsEmpty() && Messages.Num() > 0)
+		{
+			const TSharedPtr<FJsonObject>* First;
+			FString FirstPrompt;
+			if (Messages[0]->TryGetObject(First) && FJsonUtils::GetStringField(*First, TEXT("user"), FirstPrompt))
+			{
+				Info.Title = MakeTitle(FirstPrompt);
+			}
+		}
+
+		FString LastUpdated;
+		if (!FJsonUtils::GetStringField(Root, TEXT("last_updated"), LastUpdated) || !FDateTime::ParseIso8601(*LastUpdated, Info.LastUpdated))
+		{
+			Info.LastUpdated = IFileManager::Get().GetTimeStamp(*Path);
+		}
+
+		Result.Add(MoveTemp(Info));
 	}
 
-	TSharedPtr<FJsonObject> RootObject = FJsonUtils::Parse(JsonString);
-	if (!RootObject.IsValid())
+	Result.Sort([](const FClaudeConversationInfo& A, const FClaudeConversationInfo& B) { return A.LastUpdated > B.LastUpdated; });
+	return Result;
+}
+
+bool FClaudeSessionManager::LoadConversation(const FString& Id)
+{
+	const FString Path = GetConversationFilePath(Id);
+	const TSharedPtr<FJsonObject> Root = LoadJsonFile(Path);
+	if (!Root.IsValid())
 	{
-		UE_LOG(LogUnrealClaude, Error, TEXT("Failed to parse session JSON"));
+		UE_LOG(LogUnrealClaude, Error, TEXT("Failed to load conversation: %s"), *Path);
 		return false;
 	}
 
 	ConversationHistory.Empty();
+	DisplayPrompts.Empty();
 
 	TArray<TSharedPtr<FJsonValue>> MessagesArray;
-	if (FJsonUtils::GetArrayField(RootObject, TEXT("messages"), MessagesArray))
+	if (FJsonUtils::GetArrayField(Root, TEXT("messages"), MessagesArray))
 	{
 		for (const TSharedPtr<FJsonValue>& MessageValue : MessagesArray)
 		{
 			const TSharedPtr<FJsonObject>* MessageObject;
 			if (MessageValue->TryGetObject(MessageObject))
 			{
-				FString UserMessage, AssistantMessage;
+				FString UserMessage, AssistantMessage, DisplayMessage;
 				if (FJsonUtils::GetStringField(*MessageObject, TEXT("user"), UserMessage) &&
 					FJsonUtils::GetStringField(*MessageObject, TEXT("assistant"), AssistantMessage))
 				{
+					FJsonUtils::GetStringField(*MessageObject, TEXT("display"), DisplayMessage);
 					ConversationHistory.Add(TPair<FString, FString>(UserMessage, AssistantMessage));
+					DisplayPrompts.Add(DisplayMessage);
 				}
 			}
 		}
 	}
 
-	FString LastUpdated;
-	if (FJsonUtils::GetStringField(RootObject, TEXT("last_updated"), LastUpdated))
+	CurrentId = Id;
+	Title.Empty();
+	Model.Empty();
+	FJsonUtils::GetStringField(Root, TEXT("title"), Title);
+	FJsonUtils::GetStringField(Root, TEXT("model"), Model);
+	if (Title.IsEmpty() && ConversationHistory.Num() > 0)
 	{
-		UE_LOG(LogUnrealClaude, Log, TEXT("Session loaded from: %s (last updated: %s, %d messages)"),
-			*SessionPath, *LastUpdated, ConversationHistory.Num());
-	}
-	else
-	{
-		UE_LOG(LogUnrealClaude, Log, TEXT("Session loaded from: %s (%d messages)"),
-			*SessionPath, ConversationHistory.Num());
+		Title = MakeTitle(GetDisplayPrompt(0));
 	}
 
+	FString Created;
+	if (!FJsonUtils::GetStringField(Root, TEXT("created"), Created) || !FDateTime::ParseIso8601(*Created, CreatedAt))
+	{
+		CreatedAt = FDateTime::UtcNow();
+	}
+
+	UE_LOG(LogUnrealClaude, Log, TEXT("Conversation loaded: %s (%d messages)"), *Path, ConversationHistory.Num());
 	return true;
+}
+
+bool FClaudeSessionManager::DeleteConversation(const FString& Id)
+{
+	const bool bDeleted = IFileManager::Get().Delete(*GetConversationFilePath(Id));
+	if (Id == CurrentId)
+	{
+		ClearHistory();
+	}
+	UE_LOG(LogUnrealClaude, Log, TEXT("Conversation %s %s"), *Id, bDeleted ? TEXT("deleted") : TEXT("could not be deleted"));
+	return bDeleted;
 }
