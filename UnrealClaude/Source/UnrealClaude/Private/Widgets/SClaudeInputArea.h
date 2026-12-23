@@ -6,6 +6,7 @@
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/DeclarativeSyntaxSupport.h"
 #include "Brushes/SlateDynamicImageBrush.h"
+#include "EditorSelectionContext.h"
 
 class SMultiLineEditableTextBox;
 class SHorizontalBox;
@@ -62,13 +63,32 @@ public:
 	/** Remove a specific attached image by index */
 	void RemoveAttachedImage(int32 Index);
 
+	/** Editor selection captured with "Usar seleção" (empty PromptContext when none) */
+	const FEditorSelectionSnapshot& GetSelectionContext() const { return SelectionContext; }
+
+	/** Drop the captured selection (chip "x", or after sending) */
+	void ClearSelectionContext();
+
 	/** Set focus to the input text box (for IME support) */
 	void SetFocusToInputBox();
 
 	/** Remember a sent prompt so it can be recalled with the Up/Down arrows */
 	void AddToHistory(const FString& Prompt);
 
+	// Drag and drop: image files are attached; other files, Content Browser assets and Outliner actors
+	// are inserted into the text as references Claude can act on
+	virtual void OnDragEnter(const FGeometry& MyGeometry, const FDragDropEvent& DragDropEvent) override;
+	virtual void OnDragLeave(const FDragDropEvent& DragDropEvent) override;
+	virtual FReply OnDragOver(const FGeometry& MyGeometry, const FDragDropEvent& DragDropEvent) override;
+	virtual FReply OnDrop(const FGeometry& MyGeometry, const FDragDropEvent& DragDropEvent) override;
+
 private:
+	/** True if the operation carries files, assets or actors the composer accepts */
+	static bool IsSupportedDragDrop(TSharedPtr<FDragDropOperation> Operation);
+
+	/** Insert dropped references at the cursor, one per line when there are several */
+	void InsertReferences(const TArray<FString>& References);
+
 	/** Handle text change */
 	void HandleTextChanged(const FText& NewText);
 
@@ -92,6 +112,9 @@ private:
 
 	/** Handle remove image button click for a specific index */
 	FReply HandleRemoveImageClicked(int32 Index);
+
+	/** Snapshot the current level / Content Browser selection as context for the next message */
+	FReply HandleUseSelectionClicked();
 
 	/** Open a file dialog and attach the chosen images */
 	FReply HandleAttachImageClicked();
@@ -133,6 +156,12 @@ private:
 
 	/** Timestamp of last text change (used to detect IME composition confirmation) */
 	double LastTextChangeTime = 0.0;
+
+	/** Selection captured by "Usar seleção", sent with the next message */
+	FEditorSelectionSnapshot SelectionContext;
+
+	/** True while a supported drag hovers the composer (highlights the frame) */
+	bool bIsDragHovering = false;
 
 	/** Folder the image picker opened last (session only) */
 	FString LastImageDirectory;

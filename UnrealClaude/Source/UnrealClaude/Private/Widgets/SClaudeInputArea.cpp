@@ -31,6 +31,11 @@
 #include "Misc/FileHelper.h"
 #include "IImageWrapperModule.h"
 #include "IImageWrapper.h"
+#include "Input/DragAndDrop.h"
+#include "DragAndDrop/AssetDragDropOp.h"
+#include "DragAndDrop/ActorDragDropOp.h"
+#include "DragAndDrop/CompositeDragDropOp.h"
+#include "GameFramework/Actor.h"
 
 #define LOCTEXT_NAMESPACE "UnrealClaude"
 
@@ -65,6 +70,13 @@ namespace ClaudeComposerStyle
 		return Style;
 	}
 
+	/** Pill behind context chips (attached selection) */
+	const FSlateBrush& ChipBrush()
+	{
+		static const FSlateRoundedBoxBrush Brush(FLinearColor::FromSRGBColor(FColor(58, 52, 50)), 9.0f, Accent, 1.0f);
+		return Brush;
+	}
+
 	const FButtonStyle& RoundButton(bool bPrimary)
 	{
 		auto Make = [](const FLinearColor& Base)
@@ -83,6 +95,8 @@ namespace ClaudeComposerStyle
 		return bPrimary ? Primary : Secondary;
 	}
 }
+
+static void ShowComposerNotification(const FText& Message);
 
 void SClaudeInputArea::Construct(const FArguments& InArgs)
 {
@@ -115,6 +129,54 @@ void SClaudeInputArea::Construct(const FArguments& InArgs)
 				[
 					SAssignNew(ImagePreviewStrip, SHorizontalBox)
 					.Visibility(EVisibility::Collapsed)
+				]
+
+				// Selection context chip (only while a selection is attached); hover shows exactly what is sent
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				.HAlign(HAlign_Left)
+				.Padding(0.0f, 0.0f, 0.0f, 6.0f)
+				[
+					SNew(SBorder)
+					.Visibility_Lambda([this]() { return SelectionContext.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
+					.BorderImage(&ClaudeComposerStyle::ChipBrush())
+					.Padding(FMargin(8.0f, 2.0f, 2.0f, 2.0f))
+					.ToolTipText_Lambda([this]() { return FText::FromString(SelectionContext.PromptContext); })
+					[
+						SNew(SHorizontalBox)
+
+						+ SHorizontalBox::Slot()
+						.AutoWidth()
+						.VAlign(VAlign_Center)
+						[
+							SNew(STextBlock)
+							.Text_Lambda([this]() { return FText::Format(LOCTEXT("SelectionChip", "Seleção: {0}"), FText::FromString(SelectionContext.Summary)); })
+							.TextStyle(FAppStyle::Get(), "SmallText")
+							.ColorAndOpacity(FSlateColor(FLinearColor::White))
+						]
+
+						+ SHorizontalBox::Slot()
+						.AutoWidth()
+						.VAlign(VAlign_Center)
+						.Padding(4.0f, 0.0f, 0.0f, 0.0f)
+						[
+							SNew(SButton)
+							.ButtonStyle(FAppStyle::Get(), "SimpleButton")
+							.ContentPadding(FMargin(4.0f, 0.0f))
+							.IsFocusable(false)
+							.ToolTipText(LOCTEXT("RemoveSelectionTip", "Não enviar a seleção"))
+							.OnClicked_Lambda([this]()
+							{
+								ClearSelectionContext();
+								return FReply::Handled();
+							})
+							[
+								SNew(STextBlock)
+								.Text(LOCTEXT("RemoveSelection", "×"))
+								.ColorAndOpacity(FSlateColor(FLinearColor(0.8f, 0.8f, 0.85f)))
+							]
+						]
+					]
 				]
 
 				// Text input grows with its content up to MaxInputHeight, then scrolls
@@ -171,8 +233,16 @@ void SClaudeInputArea::Construct(const FArguments& InArgs)
 						[
 							MakeFooterButton(
 								LOCTEXT("AttachImage", "+ Imagem"),
-								LOCTEXT("AttachImageTip", "Anexar imagens do disco (PNG, JPG, BMP)"),
+								LOCTEXT("AttachImageTip", "Anexar imagens do disco (PNG, JPG, BMP). Você também pode arrastá-las para a caixa de mensagem."),
 								FOnClicked::CreateSP(this, &SClaudeInputArea::HandleAttachImageClicked))
+						]
+
+						+ SWrapBox::Slot()
+						[
+							MakeFooterButton(
+								LOCTEXT("UseSelection", "Usar seleção"),
+								LOCTEXT("UseSelectionTip", "Enviar os atores selecionados no nível (classe, transform, componentes) e os assets selecionados no Content Browser como contexto da próxima mensagem"),
+								FOnClicked::CreateSP(this, &SClaudeInputArea::HandleUseSelectionClicked))
 						]
 
 						+ SWrapBox::Slot()
@@ -271,7 +341,7 @@ EActiveTimerReturnType SClaudeInputArea::SyncSendButtonStyle(double InCurrentTim
 
 const FSlateBrush* SClaudeInputArea::GetComposerBrush() const
 {
-	return ClaudeComposerStyle::FrameBrush(InputTextBox.IsValid() && InputTextBox->HasKeyboardFocus());
+	return ClaudeComposerStyle::FrameBrush(bIsDragHovering || (InputTextBox.IsValid() && InputTextBox->HasKeyboardFocus()));
 }
 
 void SClaudeInputArea::SetText(const FString& NewText)
@@ -296,6 +366,28 @@ void SClaudeInputArea::ClearText()
 		InputTextBox->SetText(FText::GetEmpty());
 	}
 	ClearAttachedImages();
+	ClearSelectionContext();
+}
+
+void SClaudeInputArea::ClearSelectionContext()
+{
+	SelectionContext = FEditorSelectionSnapshot();
+}
+
+FReply SClaudeInputArea::HandleUseSelectionClicked()
+{
+	FEditorSelectionSnapshot Snapshot = FEditorSelectionContext::Capture();
+	if (Snapshot.IsEmpty())
+	{
+		ShowComposerNotification(LOCTEXT("NothingSelected", "Nada selecionado. Selecione atores no nível ou assets no Content Browser e clique de novo."));
+	}
+	else
+	{
+		// Clicking again replaces the snapshot, so the chip always reflects the latest click
+		SelectionContext = MoveTemp(Snapshot);
+	}
+	SetFocusToInputBox();
+	return FReply::Handled();
 }
 
 bool SClaudeInputArea::HasAttachedImages() const
@@ -356,6 +448,167 @@ void SClaudeInputArea::AddToHistory(const FString& Prompt)
 	}
 	HistoryIndex = INDEX_NONE;
 	HistoryDraft.Empty();
+}
+
+/** Outliner drags wrap the actor op inside a composite op; direct actor drags don't */
+static TSharedPtr<FActorDragDropOp> GetActorDragDropOp(TSharedPtr<FDragDropOperation> Operation)
+{
+	if (!Operation.IsValid())
+	{
+		return nullptr;
+	}
+	if (Operation->IsOfType<FActorDragDropOp>())
+	{
+		return StaticCastSharedPtr<FActorDragDropOp>(Operation);
+	}
+	if (Operation->IsOfType<FCompositeDragDropOp>())
+	{
+		return StaticCastSharedPtr<FCompositeDragDropOp>(Operation)->GetSubOp<FActorDragDropOp>();
+	}
+	return nullptr;
+}
+
+static bool IsAttachableImageFile(const FString& FilePath)
+{
+	const FString Extension = FPaths::GetExtension(FilePath).ToLower();
+	return Extension == TEXT("png") || Extension == TEXT("jpg") || Extension == TEXT("jpeg") || Extension == TEXT("bmp");
+}
+
+bool SClaudeInputArea::IsSupportedDragDrop(TSharedPtr<FDragDropOperation> Operation)
+{
+	if (!Operation.IsValid())
+	{
+		return false;
+	}
+	if (Operation->IsOfType<FExternalDragOperation>())
+	{
+		return StaticCastSharedPtr<FExternalDragOperation>(Operation)->HasFiles();
+	}
+	if (Operation->IsOfType<FAssetDragDropOp>())
+	{
+		return true;
+	}
+	const TSharedPtr<FActorDragDropOp> ActorOp = GetActorDragDropOp(Operation);
+	return ActorOp.IsValid() && ActorOp->Actors.Num() > 0;
+}
+
+void SClaudeInputArea::OnDragEnter(const FGeometry& MyGeometry, const FDragDropEvent& DragDropEvent)
+{
+	TSharedPtr<FDragDropOperation> Operation = DragDropEvent.GetOperation();
+	bIsDragHovering = IsSupportedDragDrop(Operation);
+
+	// Editor drags show a hover message; external (Explorer) drags draw their own cursor
+	if (bIsDragHovering && Operation->IsOfType<FDecoratedDragDropOp>())
+	{
+		const FText Message = Operation->IsOfType<FAssetDragDropOp>()
+			? LOCTEXT("DropAssetsHint", "Inserir referência dos assets no chat")
+			: LOCTEXT("DropActorsHint", "Inserir referência dos atores no chat");
+		StaticCastSharedPtr<FDecoratedDragDropOp>(Operation)->SetToolTip(Message, FAppStyle::GetBrush("Graph.ConnectorFeedback.OK"));
+	}
+}
+
+void SClaudeInputArea::OnDragLeave(const FDragDropEvent& DragDropEvent)
+{
+	bIsDragHovering = false;
+
+	TSharedPtr<FDragDropOperation> Operation = DragDropEvent.GetOperation();
+	if (Operation.IsValid() && Operation->IsOfType<FDecoratedDragDropOp>())
+	{
+		StaticCastSharedPtr<FDecoratedDragDropOp>(Operation)->ResetToDefaultToolTip();
+	}
+}
+
+FReply SClaudeInputArea::OnDragOver(const FGeometry& MyGeometry, const FDragDropEvent& DragDropEvent)
+{
+	return IsSupportedDragDrop(DragDropEvent.GetOperation()) ? FReply::Handled() : FReply::Unhandled();
+}
+
+FReply SClaudeInputArea::OnDrop(const FGeometry& MyGeometry, const FDragDropEvent& DragDropEvent)
+{
+	bIsDragHovering = false;
+
+	TSharedPtr<FDragDropOperation> Operation = DragDropEvent.GetOperation();
+	if (!IsSupportedDragDrop(Operation))
+	{
+		return FReply::Unhandled();
+	}
+
+	TArray<FString> References;
+
+	if (Operation->IsOfType<FExternalDragOperation>())
+	{
+		bool bCanAttachImages = true;
+		for (const FString& File : StaticCastSharedPtr<FExternalDragOperation>(Operation)->GetFiles())
+		{
+			if (IsAttachableImageFile(File))
+			{
+				// Stop attaching after the first failure (limit reached, too large) so the notification shows once
+				bCanAttachImages = bCanAttachImages && AttachImageFromFile(File);
+			}
+			else
+			{
+				// Source files, logs, etc.: Claude Code can read them from the path
+				References.Add(FString::Printf(TEXT("\"%s\""), *FPaths::ConvertRelativePathToFull(File)));
+			}
+		}
+	}
+	else if (Operation->IsOfType<FAssetDragDropOp>())
+	{
+		TSharedPtr<FAssetDragDropOp> AssetOp = StaticCastSharedPtr<FAssetDragDropOp>(Operation);
+		for (const FAssetData& Asset : AssetOp->GetAssets())
+		{
+			References.Add(FString::Printf(TEXT("Asset %s (%s)"),
+				*Asset.GetObjectPathString(), *Asset.AssetClassPath.GetAssetName().ToString()));
+		}
+		for (const FString& FolderPath : AssetOp->GetAssetPaths())
+		{
+			References.Add(FString::Printf(TEXT("Pasta %s"), *FolderPath));
+		}
+		AssetOp->ResetToDefaultToolTip();
+	}
+	else if (TSharedPtr<FActorDragDropOp> ActorOp = GetActorDragDropOp(Operation))
+	{
+		for (const TWeakObjectPtr<AActor>& WeakActor : ActorOp->Actors)
+		{
+			if (const AActor* Actor = WeakActor.Get())
+			{
+				// MCP tools resolve actors by label or internal name; labels aren't unique, so include both when they differ
+				const FString Label = Actor->GetActorLabel();
+				const FString ClassName = Actor->GetClass()->GetName();
+				References.Add(Label == Actor->GetName()
+					? FString::Printf(TEXT("Ator %s (%s)"), *Label, *ClassName)
+					: FString::Printf(TEXT("Ator %s (%s, nome interno %s)"), *Label, *ClassName, *Actor->GetName()));
+			}
+		}
+		if (Operation->IsOfType<FDecoratedDragDropOp>())
+		{
+			StaticCastSharedPtr<FDecoratedDragDropOp>(Operation)->ResetToDefaultToolTip();
+		}
+	}
+
+	InsertReferences(References);
+	SetFocusToInputBox();
+	return FReply::Handled();
+}
+
+void SClaudeInputArea::InsertReferences(const TArray<FString>& References)
+{
+	if (References.Num() == 0 || !InputTextBox.IsValid())
+	{
+		return;
+	}
+
+	FString Text = FString::Join(References, TEXT("\n"));
+	if (References.Num() > 1)
+	{
+		Text += TEXT("\n");
+	}
+	// Keep the reference from gluing onto the word before it
+	if (!CurrentInputText.IsEmpty() && !FChar::IsWhitespace(CurrentInputText[CurrentInputText.Len() - 1]))
+	{
+		Text = (References.Num() > 1 ? TEXT("\n") : TEXT(" ")) + Text;
+	}
+	InputTextBox->InsertTextAtCursor(Text);
 }
 
 void SClaudeInputArea::NavigateHistory(int32 Direction)

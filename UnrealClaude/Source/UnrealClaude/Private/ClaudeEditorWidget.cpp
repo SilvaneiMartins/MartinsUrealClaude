@@ -11,6 +11,7 @@
 #include "MCP/MCPToolRegistry.h"
 #include "Widgets/SClaudeToolbar.h"
 #include "Widgets/SClaudeInputArea.h"
+#include "EditorSelectionContext.h"
 #include "Widgets/SMarkdownWidget.h"
 
 #include "Widgets/Layout/SBox.h"
@@ -863,10 +864,21 @@ void SClaudeEditorWidget::SendMessage()
 		}
 	}
 
+	// Selection captured with "Usar seleção": the bubble shows a short label, Claude gets the full description
+	const FEditorSelectionSnapshot Selection = InputArea.IsValid() ? InputArea->GetSelectionContext() : FEditorSelectionSnapshot();
+	if (!Selection.IsEmpty())
+	{
+		DisplayMessage += FString::Printf(TEXT("\n[Seleção anexada: %s]"), *Selection.Summary);
+	}
+
 	AddMessage(DisplayMessage, true);
 
 	// Image-only sends still need a prompt or the API rejects the request
 	FString Prompt = bHasText ? CurrentInputText : TEXT("Please analyze this image.");
+	if (!Selection.IsEmpty())
+	{
+		Prompt = Selection.PromptContext + TEXT("\n") + Prompt;
+	}
 
 	if (InputArea.IsValid())
 	{

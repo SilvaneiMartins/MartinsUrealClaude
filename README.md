@@ -221,6 +221,19 @@ Como usar corretamente TObjectPtr<> em vez de ponteiros brutos no UE 5.8?
 | `Shift+Enter` | Insere uma nova linha |
 | `Escape` | Cancela a solicitação atual |
 
+### Usar a seleção do editor como contexto
+
+Selecione atores no nível e/ou assets no Content Browser e clique em **Usar seleção** na caixa de mensagem. Um chip como `Seleção: 3 atores, 1 asset` aparece acima do texto. Passe o mouse sobre ele para ver exatamente o que será enviado, ou clique em `×` para descartar. Na próxima mensagem, o Claude recebe o nome, a classe, o transform, a pasta e os componentes de cada ator, além do caminho e do tipo de cada asset. Assim você pode escrever coisas como "alinhe estes atores no eixo X".
+
+### Arrastar e soltar na caixa de mensagem
+
+| O que você arrasta | O que acontece |
+|--------------------|----------------|
+| Imagens PNG, JPG ou BMP do Explorer | São anexadas à mensagem, como no botão **+ Imagem** |
+| Outros arquivos do Explorer (`.cpp`, `.h`, logs...) | O caminho completo entra no texto para o Claude ler |
+| Assets ou pastas do Content Browser | Entra uma referência como `Asset /Game/Blueprints/BP_Porta.BP_Porta (Blueprint)` |
+| Atores do Outliner | Entra uma referência como `Ator Porta (StaticMeshActor)`, que as ferramentas MCP reconhecem |
+
 ## Recursos
 
 ### Persistência de sessões

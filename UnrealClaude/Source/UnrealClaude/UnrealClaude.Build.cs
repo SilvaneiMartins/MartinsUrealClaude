@@ -45,6 +45,8 @@ public class UnrealClaude : ModuleRules
 				"LevelEditor",
 				// File dialog for attaching images from disk
 				"DesktopPlatform",
+				// Content Browser selection for the "Usar seleção" context
+				"ContentBrowser",
 				"Json",
 				"JsonUtilities",
 				"HTTP",
