@@ -263,6 +263,17 @@ Tudo o que o Claude altera no editor durante uma resposta do chat (criar, mover 
 
 O Claude pode escrever e executar scripts Python, comandos de console e scripts do Editor Utility, além de compilar C++ por meio do Live Coding. Cada execução depende de uma **caixa de diálogo de permissão**, negada por padrão. Consulte **Aprovação automática da execução de scripts** em [Configuração](#configuração).
 
+### Aprovação de ações destrutivas
+
+Antes de ações difíceis de reverter, o Claude pede a sua aprovação com **Permitir**, **Permitir sempre nesta sessão** ou **Negar**:
+
+- excluir atores (`delete_actors`);
+- excluir, renomear, mover ou reimportar assets, e alterar propriedades de assets (ferramenta `asset`). Excluir, renomear e mover mexem em arquivos no disco e **não podem ser desfeitos com Ctrl+Z**;
+- alterar parâmetros de Material Instance ou trocar materiais de Skeletal Mesh, o que afeta todos os atores que usam o asset;
+- executar scripts e comandos de console.
+
+"Permitir sempre nesta sessão" vale até você fechar o editor, separado por tipo de ação. Por exemplo, permitir scripts Python não permite C++. Fechar o diálogo no X conta como **Negar**, e o Claude é avisado para não repetir a ação.
+
 > **Observação — ferramentas de script e console ficam ocultas por padrão.** A ponte MCP não anuncia ao modelo `execute_script`, `run_console_command`, `cleanup_scripts` nem `get_script_history`. Essas ferramentas avançadas ficam desativadas nas versões publicadas para que o modelo use as ferramentas estruturadas do editor e para manter a lista de ferramentas enxuta. Ainda é possível chamá-las pelo nome exato, e toda execução continua sujeita à caixa de diálogo de permissão do C++. Para disponibilizá-las ao modelo, remova esses nomes de `HIDDEN_TOOL_NAMES` em `Resources/mcp-bridge/tool-router.js`. **`run_console_command` pode acessar o interpretador Python (`py …`); removê-la da lista de ocultas permite a execução de código arbitrário. Habilite-a somente em ambientes confiáveis.**
 
 ### Servidor MCP
@@ -295,6 +306,7 @@ A ponte MCP inclui um carregador de contexto dinâmico com documentação precis
 Em **Project Settings → Plugins → Unreal Claude**:
 
 - **Aprovação automática da execução de scripts** (desativada por padrão) — quando ativada, todo script Python, C++, de console ou Editor Utility iniciado pela ponte MCP ou pelo chat integrado é executado sem exibir a caixa de diálogo de permissão. Cada execução aprovada automaticamente gera uma entrada `LogUnrealClaude` com seu tipo e descrição para manter o registro de auditoria. Esse recurso foi pensado para fluxos de trabalho confiáveis com MCP ou agentes, nos quais a confirmação de cada script gera atrito. **Ative-o somente em máquinas e projetos cujos clientes conectados sejam confiáveis.**
+- **Aprovação automática de ferramentas destrutivas** (desativada por padrão) — pula o diálogo de aprovação das ações listadas em [Aprovação de ações destrutivas](#aprovação-de-ações-destrutivas). Cada aprovação automática também fica registrada em `LogUnrealClaude`.
 
 A configuração é salva em `Config/DefaultEditor.ini`, na seção `[/Script/UnrealClaude.UnrealClaudeSettings]`.
 

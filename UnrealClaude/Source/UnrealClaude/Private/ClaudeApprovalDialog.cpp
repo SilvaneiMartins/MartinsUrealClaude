@@ -1,0 +1,355 @@
+// Copyright Silvanei Martins. Todos os direitos reservados.
+
+#include "ClaudeApprovalDialog.h"
+#include "UnrealClaudeModule.h"
+#include "UnrealClaudeSettings.h"
+
+#include "Widgets/SWindow.h"
+#include "Widgets/SNullWidget.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/Text/STextBlock.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SScrollBox.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Styling/AppStyle.h"
+#include "Styling/CoreStyle.h"
+#include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
+
+#define LOCTEXT_NAMESPACE "UnrealClaude"
+
+TSet<FString> FClaudeApprovalDialog::SessionApprovals;
+
+namespace
+{
+	enum class EApprovalChoice : uint8
+	{
+		Deny,
+		Allow,
+		AllowForSession
+	};
+
+	constexpr int32 MaxPreviewLength = 4000;
+
+	TSharedRef<SWidget> MakeChoiceButton(const FText& Label, const FText& Tooltip, TSharedPtr<EApprovalChoice> Choice,
+		EApprovalChoice Value, TWeakPtr<SWindow> Window, bool bPrimary)
+	{
+		return SNew(SButton)
+			.ButtonStyle(FAppStyle::Get(), bPrimary ? "PrimaryButton" : "Button")
+			.ContentPadding(FMargin(12.0f, 4.0f))
+			.ToolTipText(Tooltip)
+			.OnClicked_Lambda([Choice, Value, Window]()
+			{
+				*Choice = Value;
+				if (TSharedPtr<SWindow> Pinned = Window.Pin())
+				{
+					Pinned->RequestDestroyWindow();
+				}
+				return FReply::Handled();
+			})
+			[
+				SNew(STextBlock).Text(Label)
+			];
+	}
+
+	FString ParamsToJson(const TSharedRef<FJsonObject>& Params)
+	{
+		FString Json;
+		const TSharedRef<TJsonWriter<>> Writer = TJsonWriterFactory<>::Create(&Json);
+		FJsonSerializer::Serialize(Params, Writer);
+		return Json;
+	}
+
+	FString GetString(const TSharedRef<FJsonObject>& Params, const TCHAR* Field)
+	{
+		FString Value;
+		Params->TryGetStringField(Field, Value);
+		return Value;
+	}
+
+	/** What a gated tool call is about to do; Key empty means the call needs no approval */
+	struct FToolGate
+	{
+		FString Key;
+		FText Headline;
+		FString Details;
+		FText Scope;
+	};
+
+	const TCHAR* NotUndoableNote = TEXT("\n\nAtenção: esta ação altera arquivos no disco e não pode ser desfeita com Ctrl+Z.");
+	const TCHAR* UndoableNote = TEXT("\n\nVocê pode desfazer com Ctrl+Z depois que o Claude terminar a resposta.");
+
+	FToolGate DescribeToolCall(const FString& ToolName, const TSharedRef<FJsonObject>& Params)
+	{
+		FToolGate Gate;
+
+		if (ToolName == TEXT("delete_actors"))
+		{
+			TArray<FString> Names;
+			const FString Single = GetString(Params, TEXT("actor_name"));
+			if (!Single.IsEmpty())
+			{
+				Names.Add(Single);
+			}
+			const TArray<TSharedPtr<FJsonValue>>* NameArray = nullptr;
+			if (Params->TryGetArrayField(TEXT("actor_names"), NameArray))
+			{
+				for (const TSharedPtr<FJsonValue>& Value : *NameArray)
+				{
+					Names.Add(Value->AsString());
+				}
+			}
+			const FString ClassFilter = GetString(Params, TEXT("class_filter"));
+
+			Gate.Key = ToolName;
+			Gate.Headline = LOCTEXT("ApproveDeleteActors", "O Claude quer excluir atores do nível.");
+			Gate.Scope = LOCTEXT("ScopeDeleteActors", "exclusão de atores");
+			if (Names.Num() > 0)
+			{
+				Gate.Details = FString::Printf(TEXT("Atores: %s"), *FString::Join(Names, TEXT(", ")));
+			}
+			if (!ClassFilter.IsEmpty())
+			{
+				Gate.Details += FString::Printf(TEXT("%sTodos os atores da classe: %s"), Gate.Details.IsEmpty() ? TEXT("") : TEXT("\n"), *ClassFilter);
+			}
+			Gate.Details += UndoableNote;
+		}
+		else if (ToolName == TEXT("asset"))
+		{
+			const FString Operation = GetString(Params, TEXT("operation"));
+			const FString AssetPath = GetString(Params, TEXT("asset_path"));
+
+			if (Operation == TEXT("delete"))
+			{
+				Gate.Headline = LOCTEXT("ApproveAssetDelete", "O Claude quer excluir um asset do projeto.");
+				Gate.Details = FString::Printf(TEXT("Asset: %s%s"), *AssetPath, NotUndoableNote);
+			}
+			else if (Operation == TEXT("rename"))
+			{
+				Gate.Headline = LOCTEXT("ApproveAssetRename", "O Claude quer renomear um asset.");
+				Gate.Details = FString::Printf(TEXT("Asset: %s\nNovo nome: %s%s"), *AssetPath, *GetString(Params, TEXT("new_name")), NotUndoableNote);
+			}
+			else if (Operation == TEXT("move"))
+			{
+				Gate.Headline = LOCTEXT("ApproveAssetMove", "O Claude quer mover um asset.");
+				FString Destination = GetString(Params, TEXT("destination_directory"));
+				if (Destination.IsEmpty())
+				{
+					Destination = GetString(Params, TEXT("destination_path"));
+				}
+				Gate.Details = FString::Printf(TEXT("Asset: %s\nDestino: %s%s"), *AssetPath, *Destination, NotUndoableNote);
+			}
+			else if (Operation == TEXT("reimport"))
+			{
+				Gate.Headline = LOCTEXT("ApproveAssetReimport", "O Claude quer reimportar um asset do arquivo de origem.");
+				Gate.Details = FString::Printf(TEXT("Asset: %s%s"), *AssetPath, NotUndoableNote);
+			}
+			else if (Operation == TEXT("set_asset_property"))
+			{
+				Gate.Headline = LOCTEXT("ApproveAssetProperty", "O Claude quer alterar uma propriedade de um asset.");
+				Gate.Details = FString::Printf(TEXT("Asset: %s\nPropriedade: %s"), *AssetPath, *GetString(Params, TEXT("property")));
+				bool bSave = true;
+				Params->TryGetBoolField(TEXT("save"), bSave);
+				Gate.Details += bSave
+					? TEXT("\n\nO asset será salvo no disco em seguida.")
+					: UndoableNote;
+			}
+
+			if (!Gate.Details.IsEmpty())
+			{
+				Gate.Key = TEXT("asset.") + Operation;
+				Gate.Scope = FText::Format(LOCTEXT("ScopeAssetOp", "operação \"{0}\" em assets"), FText::FromString(Operation));
+			}
+		}
+		else if (ToolName == TEXT("material"))
+		{
+			const FString Operation = GetString(Params, TEXT("operation"));
+			if (Operation == TEXT("set_material_parameters"))
+			{
+				Gate.Headline = LOCTEXT("ApproveMaterialParams", "O Claude quer alterar parâmetros de um Material Instance.");
+				Gate.Details = FString::Printf(TEXT("Asset: %s\nA alteração vale para todos os atores que usam este material.%s"),
+					*GetString(Params, TEXT("material_instance_path")), UndoableNote);
+			}
+			else if (Operation == TEXT("set_skeletal_mesh_material"))
+			{
+				Gate.Headline = LOCTEXT("ApproveSkeletalMaterial", "O Claude quer trocar um material de um Skeletal Mesh.");
+				Gate.Details = FString::Printf(TEXT("Skeletal Mesh: %s\nNovo material: %s\nA alteração vale para todos os atores que usam este mesh.%s"),
+					*GetString(Params, TEXT("skeletal_mesh_path")), *GetString(Params, TEXT("material_path")), UndoableNote);
+			}
+
+			if (!Gate.Details.IsEmpty())
+			{
+				Gate.Key = TEXT("material.") + Operation;
+				Gate.Scope = FText::Format(LOCTEXT("ScopeMaterialOp", "operação \"{0}\" em materiais"), FText::FromString(Operation));
+			}
+		}
+
+		return Gate;
+	}
+}
+
+bool FClaudeApprovalDialog::Request(const FRequest& Request)
+{
+	if (!IsInGameThread())
+	{
+		UE_LOG(LogUnrealClaude, Error, TEXT("Approval dialog must be shown on the game thread"));
+		return false;
+	}
+
+	if (!Request.SessionKey.IsEmpty() && SessionApprovals.Contains(Request.SessionKey))
+	{
+		UE_LOG(LogUnrealClaude, Log, TEXT("Approved for this session (%s): %s"), *Request.SessionKey, *Request.Details);
+		return true;
+	}
+
+	FString Preview = Request.Preview;
+	if (Preview.Len() > MaxPreviewLength)
+	{
+		Preview = Preview.Left(MaxPreviewLength) + TEXT("\n\n... (cortado)");
+	}
+
+	// Closing the window with the X counts as "Negar"
+	TSharedPtr<EApprovalChoice> Choice = MakeShared<EApprovalChoice>(EApprovalChoice::Deny);
+
+	TSharedRef<SWindow> Window = SNew(SWindow)
+		.Title(Request.Title)
+		.ClientSize(Preview.IsEmpty() ? FVector2D(560.0f, 260.0f) : FVector2D(700.0f, 520.0f))
+		.SupportsMaximize(false)
+		.SupportsMinimize(false);
+
+	TSharedRef<SHorizontalBox> Buttons = SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot()
+		.AutoWidth()
+		[
+			MakeChoiceButton(LOCTEXT("ApprovalDeny", "Negar"), LOCTEXT("ApprovalDenyTip", "Não executar. O Claude é avisado de que você negou."),
+				Choice, EApprovalChoice::Deny, Window, false)
+		];
+
+	if (!Request.SessionKey.IsEmpty())
+	{
+		Buttons->AddSlot()
+		.AutoWidth()
+		.Padding(8.0f, 0.0f, 0.0f, 0.0f)
+		[
+			MakeChoiceButton(LOCTEXT("ApprovalAllowSession", "Permitir sempre nesta sessão"),
+				FText::Format(LOCTEXT("ApprovalAllowSessionTip", "Não perguntar de novo sobre {0} até fechar o editor."), Request.SessionScope),
+				Choice, EApprovalChoice::AllowForSession, Window, false)
+		];
+	}
+
+	Buttons->AddSlot()
+	.AutoWidth()
+	.Padding(8.0f, 0.0f, 0.0f, 0.0f)
+	[
+		MakeChoiceButton(LOCTEXT("ApprovalAllow", "Permitir"), LOCTEXT("ApprovalAllowTip", "Executar só desta vez."),
+			Choice, EApprovalChoice::Allow, Window, true)
+	];
+
+	TSharedRef<SVerticalBox> Content = SNew(SVerticalBox)
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.Padding(14.0f, 14.0f, 14.0f, 6.0f)
+		[
+			SNew(STextBlock)
+			.Text(Request.Headline)
+			.Font(FCoreStyle::GetDefaultFontStyle("Bold", 12))
+			.AutoWrapText(true)
+		]
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		.Padding(14.0f, 0.0f, 14.0f, 8.0f)
+		[
+			SNew(STextBlock)
+			.Text(FText::FromString(Request.Details))
+			.AutoWrapText(true)
+		];
+
+	if (!Preview.IsEmpty())
+	{
+		Content->AddSlot()
+		.FillHeight(1.0f)
+		.Padding(14.0f, 0.0f, 14.0f, 8.0f)
+		[
+			SNew(SBorder)
+			.BorderImage(FAppStyle::GetBrush("ToolPanel.GroupBorder"))
+			.Padding(6.0f)
+			[
+				SNew(SScrollBox)
+				.Orientation(Orient_Vertical)
+				+ SScrollBox::Slot()
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(Preview))
+					.Font(FCoreStyle::GetDefaultFontStyle("Mono", 9))
+				]
+			]
+		];
+	}
+	else
+	{
+		Content->AddSlot().FillHeight(1.0f)[SNullWidget::NullWidget];
+	}
+
+	Content->AddSlot()
+	.AutoHeight()
+	.HAlign(HAlign_Right)
+	.Padding(14.0f, 4.0f, 14.0f, 14.0f)
+	[
+		Buttons
+	];
+
+	Window->SetContent(Content);
+
+	// Blocks until the user picks an option or closes the window
+	FSlateApplication::Get().AddModalWindow(Window, nullptr);
+
+	switch (*Choice)
+	{
+	case EApprovalChoice::AllowForSession:
+		SessionApprovals.Add(Request.SessionKey);
+		UE_LOG(LogUnrealClaude, Log, TEXT("User approved for this session (%s): %s"), *Request.SessionKey, *Request.Details);
+		return true;
+	case EApprovalChoice::Allow:
+		UE_LOG(LogUnrealClaude, Log, TEXT("User approved (%s): %s"), *Request.SessionKey, *Request.Details);
+		return true;
+	default:
+		UE_LOG(LogUnrealClaude, Log, TEXT("User denied (%s): %s"), *Request.SessionKey, *Request.Details);
+		return false;
+	}
+}
+
+bool FClaudeApprovalDialog::ApproveTool(const FString& ToolName, const TSharedRef<FJsonObject>& Params, FString& OutError)
+{
+	const FToolGate Gate = DescribeToolCall(ToolName, Params);
+	if (Gate.Key.IsEmpty())
+	{
+		return true;
+	}
+
+	const UUnrealClaudeSettings* Settings = GetDefault<UUnrealClaudeSettings>();
+	if (Settings && Settings->bAutoApproveDestructiveTools)
+	{
+		UE_LOG(LogUnrealClaude, Log, TEXT("Tool auto-approved (bAutoApproveDestructiveTools=true): %s %s"), *ToolName, *ParamsToJson(Params));
+		return true;
+	}
+
+	FRequest ApprovalRequest;
+	ApprovalRequest.Title = LOCTEXT("ApproveToolTitle", "Aprovar ação do Claude");
+	ApprovalRequest.Headline = Gate.Headline;
+	ApprovalRequest.Details = Gate.Details;
+	ApprovalRequest.Preview = ParamsToJson(Params);
+	ApprovalRequest.SessionKey = Gate.Key;
+	ApprovalRequest.SessionScope = Gate.Scope;
+
+	if (FClaudeApprovalDialog::Request(ApprovalRequest))
+	{
+		return true;
+	}
+
+	OutError = FString::Printf(TEXT("The user denied permission for '%s'. Do not retry the same action; ask the user how to proceed."), *ToolName);
+	return false;
+}
+
+#undef LOCTEXT_NAMESPACE

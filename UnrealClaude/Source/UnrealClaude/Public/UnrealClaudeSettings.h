@@ -38,6 +38,16 @@ public:
 	UPROPERTY(EditAnywhere, Config, Category="Scripts", meta=(DisplayName="Auto-approve script execution"))
 	bool bAutoApproveScripts = false;
 
+	/**
+	 * Skip the approval dialog for destructive tool calls: delete_actors, asset delete / rename / move /
+	 * reimport / set_asset_property, and material changes that edit shared assets.
+	 *
+	 * When OFF (default) each such call asks "Permitir / Permitir sempre nesta sessão / Negar".
+	 * Approvals are logged either way.
+	 */
+	UPROPERTY(EditAnywhere, Config, Category="Tools", meta=(DisplayName="Auto-approve destructive tools"))
+	bool bAutoApproveDestructiveTools = false;
+
 	virtual FName GetCategoryName() const override { return TEXT("Plugins"); }
 
 #if WITH_EDITOR

@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "MCPTaskQueue.h"
+#include "ClaudeApprovalDialog.h"
 #include "MCPToolRegistry.h"
 #include "UnrealClaudeModule.h"
 #include "Async/Async.h"
@@ -353,7 +354,11 @@ void FMCPTaskQueue::ExecuteTask(TSharedPtr<FMCPAsyncTask> Task)
 		FTSTicker::GetCoreTicker().AddTicker(TEXT("MCPTask_Execute"), 0.0f,
 			[SharedResult, Tool, Params, CompletionEvent, bCompleted](float) -> bool
 		{
-			*SharedResult = Tool->Execute(Params);
+			// Long-running tasks skip the registry, so the destructive-tool approval is applied here too
+			FString DeniedError;
+			*SharedResult = FClaudeApprovalDialog::ApproveTool(Tool->GetInfo().Name, Params, DeniedError)
+				? Tool->Execute(Params)
+				: FMCPToolResult::Error(DeniedError);
 			*bCompleted = true;
 			CompletionEvent->Trigger();
 			return false; // One-shot, don't reschedule
