@@ -7,6 +7,7 @@
 #include "ClaudeSessionManager.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Misc/MessageDialog.h"
+#include "ClaudeCliVersion.h"
 #include "Widgets/SWindow.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "HAL/PlatformProcess.h"
@@ -298,6 +299,51 @@ TSharedRef<SWidget> SClaudeToolbar::BuildAuthMenu() const
 		FUIAction(
 			FExecuteAction::CreateLambda([]() { FClaudeAuthManager::Get().LaunchLogin(true); }),
 			FCanExecuteAction::CreateLambda([bCliAvailable]() { return bCliAvailable; })));
+
+	// Claude Code version / update
+	{
+		FClaudeCliVersion& Version = FClaudeCliVersion::Get();
+		FText VersionLabel;
+		if (Version.IsChecking())
+		{
+			VersionLabel = LOCTEXT("CliVersionChecking", "Claude Code: verificando versão...");
+		}
+		else if (Version.IsUpdateAvailable())
+		{
+			VersionLabel = FText::Format(LOCTEXT("CliVersionUpdate", "Atualizar Claude Code ({0} → {1})..."),
+				FText::FromString(Version.GetInstalledVersion()), FText::FromString(Version.GetLatestVersion()));
+		}
+		else if (!Version.GetInstalledVersion().IsEmpty())
+		{
+			VersionLabel = FText::Format(Version.GetLatestVersion().IsEmpty()
+				? LOCTEXT("CliVersionUnknownLatest", "Claude Code {0} (verificar atualização)")
+				: LOCTEXT("CliVersionCurrent", "Claude Code {0} (atualizado)"),
+				FText::FromString(Version.GetInstalledVersion()));
+		}
+		else
+		{
+			VersionLabel = LOCTEXT("CliVersionUnknown", "Verificar versão do Claude Code");
+		}
+
+		MenuBuilder.AddMenuEntry(
+			VersionLabel,
+			LOCTEXT("CliVersionTip", "Compara 'claude --version' com a última versão publicada; se houver atualização, abre um terminal com 'claude update'"),
+			FSlateIcon(),
+			FUIAction(
+				FExecuteAction::CreateLambda([]()
+				{
+					FClaudeCliVersion& V = FClaudeCliVersion::Get();
+					if (V.IsUpdateAvailable())
+					{
+						V.LaunchUpdate();
+					}
+					else
+					{
+						V.Refresh(true);
+					}
+				}),
+				FCanExecuteAction::CreateLambda([bCliAvailable]() { return bCliAvailable && !FClaudeCliVersion::Get().IsChecking(); })));
+	}
 
 	MenuBuilder.AddMenuEntry(
 		LOCTEXT("RefreshAuth", "Verificar status novamente"),

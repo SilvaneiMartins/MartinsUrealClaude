@@ -58,6 +58,10 @@ public:
 	UPROPERTY(EditAnywhere, Config, Category="Tools", meta=(DisplayName="Auto-approve Claude Code file edits and commands"))
 	bool bAutoApproveClaudeCodeEdits = false;
 
+	/** Shortly after the editor starts, compare the installed Claude Code CLI with the latest release on npm and offer "claude update" when it is behind. */
+	UPROPERTY(EditAnywhere, Config, Category="Claude Code", meta=(DisplayName="Check for Claude Code updates"))
+	bool bCheckForClaudeCodeUpdates = true;
+
 	/** When a Live Coding compile fails, show a notification offering to open the chat with the compiler errors attached. */
 	UPROPERTY(EditAnywhere, Config, Category="Errors", meta=(DisplayName="Offer help when Live Coding fails"))
 	bool bOfferHelpOnLiveCodingErrors = true;

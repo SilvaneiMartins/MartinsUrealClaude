@@ -53,6 +53,12 @@ public:
 	/** Short human-readable account description, e.g. "you@mail.com (pro)" */
 	FString GetAccountDescription() const;
 
+	/**
+	 * Open a visible terminal running `claude <Args>` (for interactive commands such as login and
+	 * update). ScriptName names the helper script in Saved/UnrealClaude. Returns false if no terminal opened.
+	 */
+	static bool OpenClaudeInTerminal(const FString& Args, const FString& Title, const FString& ScriptName, const FString& DoneMessage);
+
 private:
 	FClaudeAuthManager() = default;
 	~FClaudeAuthManager();

@@ -9,6 +9,7 @@
 #include "MCP/UnrealClaudeMCPServer.h"
 #include "ProjectContext.h"
 #include "ClaudeLogCapture.h"
+#include "ClaudeCliVersion.h"
 #include "ClaudeErrorWatcher.h"
 
 #include "Framework/Docking/TabManager.h"
@@ -38,6 +39,7 @@ void FUnrealClaudeModule::StartupModule()
 	// Capture errors from the start so "Anexar log" also sees what happened while the editor loaded
 	FClaudeLogCapture::Get().Start();
 	FClaudeErrorWatcher::Get().Start();
+	FClaudeCliVersion::Get().Start();
 
 	FUnrealClaudeCommands::Register();
 
@@ -178,6 +180,7 @@ void FUnrealClaudeModule::ShutdownModule()
 
 	StopMCPServer();
 
+	FClaudeCliVersion::Get().Stop();
 	FClaudeErrorWatcher::Get().Stop();
 	FClaudeLogCapture::Get().Stop();
 

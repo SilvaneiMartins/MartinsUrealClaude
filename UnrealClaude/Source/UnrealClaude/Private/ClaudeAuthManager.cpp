@@ -101,7 +101,7 @@ void FClaudeAuthManager::RefreshStatus()
 	});
 }
 
-bool FClaudeAuthManager::LaunchLogin(bool bUseConsoleAccount)
+bool FClaudeAuthManager::OpenClaudeInTerminal(const FString& Args, const FString& Title, const FString& ScriptName, const FString& DoneMessage)
 {
 	const FString ClaudePath = FClaudeCodeRunner::GetClaudePath();
 	if (ClaudePath.IsEmpty())
@@ -109,29 +109,27 @@ bool FClaudeAuthManager::LaunchLogin(bool bUseConsoleAccount)
 		return false;
 	}
 
-	// `claude auth login` is interactive (opens the browser, may ask for a code), so it runs
-	// in a visible terminal. A small script keeps quoting simple on every platform.
+	// A small script keeps quoting simple on every platform
 	const FString ScriptDir = FPaths::ConvertRelativePathToFull(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("UnrealClaude")));
 	IFileManager::Get().MakeDirectory(*ScriptDir, true);
-	const FString LoginArgs = bUseConsoleAccount ? TEXT("auth login --console") : TEXT("auth login --claudeai");
 
 #if PLATFORM_WINDOWS
-	const FString ScriptPath = FPaths::Combine(ScriptDir, TEXT("claude-login.cmd"));
+	const FString ScriptPath = FPaths::Combine(ScriptDir, ScriptName + TEXT(".cmd"));
 	const FString Script = FString::Printf(
-		TEXT("@echo off\r\ntitle Claude Code - Login\r\n\"%s\" %s\r\necho.\r\necho Login finished. You can close this window and return to Unreal.\r\npause\r\n"),
-		*FPaths::ConvertRelativePathToFull(ClaudePath).Replace(TEXT("/"), TEXT("\\")), *LoginArgs);
+		TEXT("@echo off\r\ntitle %s\r\n\"%s\" %s\r\necho.\r\necho %s\r\npause\r\n"),
+		*Title, *FPaths::ConvertRelativePathToFull(ClaudePath).Replace(TEXT("/"), TEXT("\\")), *Args, *DoneMessage);
 	if (!FFileHelper::SaveStringToFile(Script, *ScriptPath, FFileHelper::EEncodingOptions::ForceAnsi))
 	{
 		return false;
 	}
 
-	const FString Params = FString::Printf(TEXT("/c start \"Claude Code - Login\" \"%s\""), *ScriptPath.Replace(TEXT("/"), TEXT("\\")));
+	const FString Params = FString::Printf(TEXT("/c start \"%s\" \"%s\""), *Title, *ScriptPath.Replace(TEXT("/"), TEXT("\\")));
 	FProcHandle Proc = FPlatformProcess::CreateProc(TEXT("cmd.exe"), *Params, true, true, true, nullptr, 0, nullptr, nullptr, nullptr);
 #else
-	const FString ScriptPath = FPaths::Combine(ScriptDir, TEXT("claude-login.command"));
+	const FString ScriptPath = FPaths::Combine(ScriptDir, ScriptName + TEXT(".command"));
 	const FString Script = FString::Printf(
-		TEXT("#!/bin/sh\n\"%s\" %s\necho\necho \"Login finished. You can close this window and return to Unreal.\"\nread _\n"),
-		*ClaudePath, *LoginArgs);
+		TEXT("#!/bin/sh\n\"%s\" %s\necho\necho \"%s\"\nread _\n"),
+		*ClaudePath, *Args, *DoneMessage);
 	if (!FFileHelper::SaveStringToFile(Script, *ScriptPath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
 	{
 		return false;
@@ -165,10 +163,22 @@ bool FClaudeAuthManager::LaunchLogin(bool bUseConsoleAccount)
 
 	if (!Proc.IsValid())
 	{
-		UE_LOG(LogUnrealClaude, Warning, TEXT("Failed to open a terminal for 'claude auth login'. Run it manually: %s %s"), *ClaudePath, *LoginArgs);
+		UE_LOG(LogUnrealClaude, Warning, TEXT("Failed to open a terminal. Run it manually: %s %s"), *ClaudePath, *Args);
 		return false;
 	}
 	FPlatformProcess::CloseProc(Proc);
+	return true;
+}
+
+bool FClaudeAuthManager::LaunchLogin(bool bUseConsoleAccount)
+{
+	// `claude auth login` is interactive (opens the browser, may ask for a code), so it runs in a visible terminal
+	const FString LoginArgs = bUseConsoleAccount ? TEXT("auth login --console") : TEXT("auth login --claudeai");
+	if (!OpenClaudeInTerminal(LoginArgs, TEXT("Claude Code - Login"), TEXT("claude-login"),
+		TEXT("Login finished. You can close this window and return to Unreal.")))
+	{
+		return false;
+	}
 
 	UE_LOG(LogUnrealClaude, Log, TEXT("Launched Claude login (%s)"), *LoginArgs);
 
