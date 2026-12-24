@@ -19,6 +19,7 @@ class SWrapBox;
 class SMenuAnchor;
 class ITableRow;
 class STableViewBase;
+class UBlueprint;
 
 /** Extra context sent with the next message, shown as a removable chip above the text */
 struct FComposerContextItem
@@ -103,6 +104,9 @@ public:
 
 	/** Attach a capture of the PIE or level viewport as an image. Returns false (with a notification) on failure. */
 	bool AttachViewportCapture();
+
+	/** Attach a summary of the Blueprint whose editor was used last. Returns false (with a notification) when none is open. */
+	bool AttachOpenBlueprint();
 
 	/** Put back the images and chips of a sent message ("Editar"); images that were cleaned up are skipped */
 	void RestoreAttachments(const TArray<FString>& ImagePaths, const TArray<FComposerContextItem>& Items);
@@ -198,8 +202,14 @@ private:
 	/** Attach the recent Output Log errors and warnings as context for the next message */
 	FReply HandleAttachLogClicked();
 
-	/** Rebuild the chip row from ContextItems */
+	/** Rebuild the chip row from ContextItems (plus the "+ Incluir BP_Xyz" suggestion) */
 	void RebuildContextChips();
+
+	/** Attach the summary of this Blueprint as a chip */
+	void AttachBlueprint(UBlueprint* Blueprint);
+
+	/** Follow which Blueprint editor is active, to offer it as context */
+	EActiveTimerReturnType PollOpenBlueprint(double InCurrentTime, float InDeltaTime);
 
 	/** Open a file dialog and attach the chosen images */
 	FReply HandleAttachImageClicked();
@@ -250,6 +260,9 @@ private:
 
 	/** Row of context chips above the text input */
 	TSharedPtr<SWrapBox> ContextChips;
+
+	/** Blueprint offered by the "+ Incluir" chip (the one whose editor was used last) */
+	TWeakObjectPtr<UBlueprint> SuggestedBlueprint;
 
 	/** True while a supported drag hovers the composer (highlights the frame) */
 	bool bIsDragHovering = false;

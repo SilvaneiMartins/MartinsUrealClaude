@@ -232,6 +232,17 @@ Exemplos de pedidos que funcionam bem com o contexto do editor:
 
 Selecione atores no nível e/ou assets no Content Browser e clique em **Usar seleção** na caixa de mensagem. Um chip como `Seleção: 3 atores, 1 asset` aparece acima do texto. Passe o mouse sobre ele para ver exatamente o que será enviado, ou clique em `×` para descartar. Na próxima mensagem, o Claude recebe o nome, a classe, o transform, a pasta e os componentes de cada ator, além do caminho e do tipo de cada asset. Assim você pode escrever coisas como "alinhe estes atores no eixo X".
 
+### Blueprint aberto como contexto
+
+Com um Blueprint aberto no editor, aparece acima do texto um chip laranja **+ Incluir BP_Porta**, sempre do Blueprint que você usou por último. Clicar nele anexa um resumo, que também aparece ao passar o mouse sobre o chip:
+
+- o caminho, para o Claude consultar nós e pinos com a ferramenta `blueprint_query`;
+- o tipo, a classe pai e o status, se houver erros de compilação ou alterações não compiladas;
+- os componentes, as variáveis (com o tipo e o valor padrão) e as funções;
+- cada grafo com o número de nós e os eventos.
+
+Assim, "por que a porta não abre?" já chega com o Blueprint certo. O comando `/blueprint` faz o mesmo.
+
 ### Pedir ajuda com erros
 
 O plugin acompanha o Output Log enquanto o editor está aberto e guarda os erros e warnings mais recentes.
@@ -273,6 +284,7 @@ Digite `/` no começo da caixa de mensagem para ver os comandos. Eles rodam no e
 | `/capturar [pergunta]` | Anexa uma captura do viewport (o do PIE, se estiver rodando); com uma pergunta, já envia |
 | `/log` | Anexa os erros e warnings recentes do Output Log, como o botão **Anexar log** |
 | `/seleção` | Anexa os atores e assets selecionados, como o botão **Usar seleção** |
+| `/blueprint` | Anexa um resumo do Blueprint aberto (veja [Blueprint aberto como contexto](#blueprint-aberto-como-contexto)) |
 | `/exportar` | Salva a conversa como Markdown (veja [Exportar para Markdown](#exportar-para-markdown)) |
 | `/nova` | Começa uma nova conversa |
 | `/limpar` | Limpa o chat e o contexto da conversa |
@@ -494,7 +506,7 @@ Os testes verificam a ponte sem exigir que o Unreal Editor esteja em execução.
 
 ### Testes de automação do plugin
 
-O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o histórico e a exportação da conversa (`UnrealClaude.Session`), os blocos de código do Markdown (`UnrealClaude.Markdown.CodeBlocks`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
+O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o resumo do Blueprint aberto (`UnrealClaude.Composer.OpenBlueprint`), o histórico e a exportação da conversa (`UnrealClaude.Session`), os blocos de código do Markdown (`UnrealClaude.Markdown.CodeBlocks`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
 
 No editor, abra **Tools → Session Frontend → Automation** e filtre por `UnrealClaude`. Para rodar sem abrir janela, com o editor fechado:
 

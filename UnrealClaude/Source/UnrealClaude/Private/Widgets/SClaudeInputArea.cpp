@@ -32,6 +32,8 @@
 #include "IImageWrapperModule.h"
 #include "IImageWrapper.h"
 #include "ClaudeLogCapture.h"
+#include "OpenBlueprintContext.h"
+#include "Engine/Blueprint.h"
 #include "Input/DragAndDrop.h"
 #include "DragAndDrop/AssetDragDropOp.h"
 #include "DragAndDrop/ActorDragDropOp.h"
@@ -370,6 +372,7 @@ void SClaudeInputArea::Construct(const FArguments& InArgs)
 	];
 
 	RegisterActiveTimer(0.1f, FWidgetActiveTimerDelegate::CreateSP(this, &SClaudeInputArea::SyncSendButtonStyle));
+	RegisterActiveTimer(1.0f, FWidgetActiveTimerDelegate::CreateSP(this, &SClaudeInputArea::PollOpenBlueprint));
 }
 
 EActiveTimerReturnType SClaudeInputArea::SyncSendButtonStyle(double InCurrentTime, float InDeltaTime)
@@ -449,7 +452,13 @@ void SClaudeInputArea::RebuildContextChips()
 	}
 
 	ContextChips->ClearChildren();
-	ContextChips->SetVisibility(ContextItems.Num() > 0 ? EVisibility::Visible : EVisibility::Collapsed);
+
+	UBlueprint* Suggested = SuggestedBlueprint.Get();
+	const bool bOfferBlueprint = Suggested && !ContextItems.ContainsByPredicate([Suggested](const FComposerContextItem& Item)
+	{
+		return Item.Key == FOpenBlueprintContext::MakeContextKey(Suggested);
+	});
+	ContextChips->SetVisibility(ContextItems.Num() > 0 || bOfferBlueprint ? EVisibility::Visible : EVisibility::Collapsed);
 
 	for (const FComposerContextItem& Item : ContextItems)
 	{
@@ -497,6 +506,64 @@ void SClaudeInputArea::RebuildContextChips()
 			]
 		];
 	}
+
+	// Suggestion, not attached yet: a dimmer chip that attaches the Blueprint when clicked
+	if (bOfferBlueprint)
+	{
+		const TWeakObjectPtr<UBlueprint> WeakBlueprint = Suggested;
+		ContextChips->AddSlot()
+		[
+			SNew(SButton)
+			.ButtonStyle(FAppStyle::Get(), "SimpleButton")
+			.ContentPadding(FMargin(8.0f, 2.0f))
+			.IsFocusable(false)
+			.ToolTipText(LOCTEXT("OfferBlueprintTip", "Enviar um resumo do Blueprint aberto (classe pai, componentes, variáveis, funções e eventos) com a próxima mensagem"))
+			.OnClicked_Lambda([this, WeakBlueprint]()
+			{
+				AttachBlueprint(WeakBlueprint.Get());
+				SetFocusToInputBox();
+				return FReply::Handled();
+			})
+			[
+				SNew(STextBlock)
+				.Text(FText::Format(LOCTEXT("OfferBlueprint", "+ Incluir {0}"), FText::FromString(Suggested->GetName())))
+				.TextStyle(FAppStyle::Get(), "SmallText")
+				.ColorAndOpacity(FSlateColor(ClaudeComposerStyle::Accent))
+			]
+		];
+	}
+}
+
+void SClaudeInputArea::AttachBlueprint(UBlueprint* Blueprint)
+{
+	if (Blueprint)
+	{
+		AddContextItem({ FOpenBlueprintContext::MakeContextKey(Blueprint), TEXT("Blueprint: ") + Blueprint->GetName(), FOpenBlueprintContext::Describe(Blueprint) });
+	}
+}
+
+bool SClaudeInputArea::AttachOpenBlueprint()
+{
+	UBlueprint* Blueprint = FOpenBlueprintContext::FindActiveBlueprint();
+	if (!Blueprint)
+	{
+		ShowComposerNotification(LOCTEXT("NoOpenBlueprint", "Nenhum Blueprint aberto. Abra um Blueprint no editor e tente de novo."));
+		return false;
+	}
+	AttachBlueprint(Blueprint);
+	SetFocusToInputBox();
+	return true;
+}
+
+EActiveTimerReturnType SClaudeInputArea::PollOpenBlueprint(double InCurrentTime, float InDeltaTime)
+{
+	UBlueprint* Active = FOpenBlueprintContext::FindActiveBlueprint();
+	if (Active != SuggestedBlueprint.Get())
+	{
+		SuggestedBlueprint = Active;
+		RebuildContextChips();
+	}
+	return EActiveTimerReturnType::Continue;
 }
 
 FReply SClaudeInputArea::HandleUseSelectionClicked()

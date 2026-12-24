@@ -1294,6 +1294,10 @@ void SClaudeEditorWidget::RunCommand(const FComposerCommandInvocation& Command)
 		InputArea->UseSelection();
 		break;
 
+	case EComposerCommand::Blueprint:
+		InputArea->AttachOpenBlueprint();
+		break;
+
 	case EComposerCommand::Export:
 		ExportConversation();
 		break;

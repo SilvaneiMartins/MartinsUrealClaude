@@ -17,6 +17,7 @@ enum class EComposerCommand : uint8
 	Capture,
 	Log,
 	Selection,
+	Blueprint,
 	Export
 };
 
