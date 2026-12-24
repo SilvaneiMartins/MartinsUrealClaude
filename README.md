@@ -372,10 +372,20 @@ Antes de ações difíceis de reverter, o Claude pede a sua aprovação com **Pe
 - excluir, renomear, mover ou reimportar assets, e alterar propriedades de assets (ferramenta `asset`). Excluir, renomear e mover mexem em arquivos no disco e **não podem ser desfeitos com Ctrl+Z**;
 - alterar parâmetros de Material Instance ou trocar materiais de Skeletal Mesh, o que afeta todos os atores que usam o asset;
 - executar scripts e comandos de console;
-- criar, editar ou substituir arquivos do projeto (ferramentas Write, Edit, MultiEdit e NotebookEdit do Claude Code). O diálogo mostra o caminho do arquivo e o trecho que vai mudar;
+- criar, editar ou substituir arquivos do projeto (ferramentas Write, Edit, MultiEdit e NotebookEdit do Claude Code). Veja [Prévia de diff](#prévia-de-diff-das-edições-de-arquivo);
 - executar comandos no terminal (Bash), com o comando completo no diálogo.
 
 Arquivos e terminal passam por um hook `PreToolUse` do Claude Code: antes de cada chamada, o CLI envia o pedido ao editor em `http://localhost:3000/claude/permission` e espera a sua resposta. Se o editor não responder, a ação é bloqueada. A configuração do hook é gerada em `Saved/UnrealClaude/permission-hook.json` a cada mensagem. Os hooks do Claude Code rodam no bash, então no Windows é preciso ter o Git Bash instalado, como o próprio Claude Code já exige.
+
+### Prévia de diff das edições de arquivo
+
+Quando o Claude vai editar ou criar um arquivo (`.cpp`, `.h`, `.ini`, `.uproject`...), o diálogo mostra a diff da mudança:
+
+- O plugin aplica a edição numa cópia do arquivo como ele está agora e compara linha por linha.
+- As linhas removidas aparecem em vermelho e as adicionadas em verde, com o número da linha antes e depois, e três linhas de contexto em volta de cada trecho.
+- No topo vem o caminho e o total, por exemplo `Source/CityMartins/Porta.cpp    +4  −1 linhas`.
+
+Os botões são **Aplicar**, **Aplicar sempre nesta sessão** e **Descartar**. Descartar avisa o Claude de que você recusou a edição. Se a edição não bater com o arquivo atual (o trecho a trocar não existe mais, por exemplo), o diálogo explica o motivo e mostra o texto antigo e o novo, como antes.
 
 "Permitir sempre nesta sessão" vale até você fechar o editor, separado por tipo de ação. Por exemplo, permitir scripts Python não permite C++. Fechar o diálogo no X conta como **Negar**, e o Claude é avisado para não repetir a ação.
 
@@ -525,7 +535,7 @@ Os testes verificam a ponte sem exigir que o Unreal Editor esteja em execução.
 
 ### Testes de automação do plugin
 
-O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o resumo do Blueprint aberto (`UnrealClaude.Composer.OpenBlueprint`), o modo somente leitura (`UnrealClaude.ReadOnlyMode`), o histórico e a exportação da conversa (`UnrealClaude.Session`), os blocos de código do Markdown (`UnrealClaude.Markdown.CodeBlocks`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
+O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o resumo do Blueprint aberto (`UnrealClaude.Composer.OpenBlueprint`), o modo somente leitura (`UnrealClaude.ReadOnlyMode`), a prévia de diff (`UnrealClaude.FileDiff`), o histórico e a exportação da conversa (`UnrealClaude.Session`), os blocos de código do Markdown (`UnrealClaude.Markdown.CodeBlocks`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
 
 No editor, abra **Tools → Session Frontend → Automation** e filtre por `UnrealClaude`. Para rodar sem abrir janela, com o editor fechado:
 

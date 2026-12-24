@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
+#include "ClaudeFileDiff.h"
 
 /**
  * Modal "Permitir / Permitir sempre nesta sessão / Negar" dialog shared by script execution and
@@ -33,6 +34,13 @@ public:
 
 		/** Short name of what "sempre" covers, shown on the button tooltip */
 		FText SessionScope;
+
+		/** File edit shown as a colored line diff instead of Preview */
+		TSharedPtr<FClaudeFileDiff::FPreview> Diff;
+
+		/** Button labels; empty uses "Permitir" / "Negar" */
+		FText AllowLabel;
+		FText DenyLabel;
 	};
 
 	/** Returns true if approved (now, or earlier for the whole session) */

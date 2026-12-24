@@ -34,6 +34,116 @@ namespace
 
 	constexpr int32 MaxPreviewLength = 4000;
 
+	/** Rows built for the diff view; a new 10k-line file would make the modal sluggish */
+	constexpr int32 MaxDiffRows = 1500;
+
+	TSharedRef<SWidget> MakeDiffView(const FClaudeFileDiff::FPreview& Diff)
+	{
+		using ELineType = FClaudeFileDiff::ELineType;
+		const FSlateFontInfo Mono = FCoreStyle::GetDefaultFontStyle("Mono", 9);
+		const FLinearColor AddedTint = FLinearColor::FromSRGBColor(FColor(46, 160, 67, 60));
+		const FLinearColor RemovedTint = FLinearColor::FromSRGBColor(FColor(248, 81, 73, 60));
+		const FSlateColor NumberColor(FLinearColor(0.45f, 0.45f, 0.5f));
+
+		TSharedRef<SScrollBox> Rows = SNew(SScrollBox).Orientation(Orient_Vertical);
+
+		if (Diff.Lines.Num() == 0)
+		{
+			Rows->AddSlot()
+			[
+				SNew(STextBlock).Text(LOCTEXT("DiffNoChanges", "Nenhuma linha muda (o conteúdo fica igual)."))
+			];
+			return Rows;
+		}
+
+		const int32 Count = FMath::Min(Diff.Lines.Num(), MaxDiffRows);
+		for (int32 Index = 0; Index < Count; ++Index)
+		{
+			const FClaudeFileDiff::FLine& Line = Diff.Lines[Index];
+
+			if (Line.Type == ELineType::Separator)
+			{
+				Rows->AddSlot()
+				.Padding(0.0f, 2.0f)
+				[
+					SNew(STextBlock).Text(FText::FromString(TEXT("  ⋯"))).Font(Mono).ColorAndOpacity(NumberColor)
+				];
+				continue;
+			}
+
+			const TCHAR* Sign = Line.Type == ELineType::Added ? TEXT("+") : (Line.Type == ELineType::Removed ? TEXT("-") : TEXT(" "));
+			const FLinearColor Tint = Line.Type == ELineType::Added ? AddedTint
+				: (Line.Type == ELineType::Removed ? RemovedTint : FLinearColor::Transparent);
+
+			Rows->AddSlot()
+			[
+				SNew(SBorder)
+				.BorderImage(FAppStyle::GetBrush("WhiteBrush"))
+				.BorderBackgroundColor(Tint)
+				.Padding(FMargin(2.0f, 0.0f))
+				[
+					SNew(SHorizontalBox)
+
+					+ SHorizontalBox::Slot()
+					.AutoWidth()
+					[
+						SNew(SBox)
+						.WidthOverride(40.0f)
+						[
+							SNew(STextBlock)
+							.Text(Line.OldNumber > 0 ? FText::AsNumber(Line.OldNumber, &FNumberFormattingOptions::DefaultNoGrouping()) : FText::GetEmpty())
+							.Font(Mono)
+							.ColorAndOpacity(NumberColor)
+							.Justification(ETextJustify::Right)
+						]
+					]
+
+					+ SHorizontalBox::Slot()
+					.AutoWidth()
+					.Padding(6.0f, 0.0f, 0.0f, 0.0f)
+					[
+						SNew(SBox)
+						.WidthOverride(40.0f)
+						[
+							SNew(STextBlock)
+							.Text(Line.NewNumber > 0 ? FText::AsNumber(Line.NewNumber, &FNumberFormattingOptions::DefaultNoGrouping()) : FText::GetEmpty())
+							.Font(Mono)
+							.ColorAndOpacity(NumberColor)
+							.Justification(ETextJustify::Right)
+						]
+					]
+
+					+ SHorizontalBox::Slot()
+					.FillWidth(1.0f)
+					.Padding(8.0f, 0.0f, 0.0f, 0.0f)
+					[
+						SNew(STextBlock)
+						.Text(FText::FromString(FString(Sign) + TEXT(" ") + Line.Text.Replace(TEXT("\t"), TEXT("    "))))
+						.Font(Mono)
+					]
+				]
+			];
+		}
+
+		if (Diff.Lines.Num() > Count)
+		{
+			Rows->AddSlot()
+			.Padding(0.0f, 4.0f)
+			[
+				SNew(STextBlock)
+				.Text(FText::Format(LOCTEXT("DiffMoreRows", "... mais {0} linhas não exibidas"), FText::AsNumber(Diff.Lines.Num() - Count)))
+				.ColorAndOpacity(NumberColor)
+			];
+		}
+
+		return SNew(SScrollBox)
+			.Orientation(Orient_Horizontal)
+			+ SScrollBox::Slot()
+			[
+				Rows
+			];
+	}
+
 	TSharedRef<SWidget> MakeChoiceButton(const FText& Label, const FText& Tooltip, TSharedPtr<EApprovalChoice> Choice,
 		EApprovalChoice Value, TWeakPtr<SWindow> Window, bool bPrimary)
 	{
@@ -216,7 +326,7 @@ bool FClaudeApprovalDialog::Request(const FRequest& Request)
 
 	TSharedRef<SWindow> Window = SNew(SWindow)
 		.Title(Request.Title)
-		.ClientSize(Preview.IsEmpty() ? FVector2D(560.0f, 260.0f) : FVector2D(700.0f, 520.0f))
+		.ClientSize(Request.Diff.IsValid() ? FVector2D(860.0f, 620.0f) : (Preview.IsEmpty() ? FVector2D(560.0f, 260.0f) : FVector2D(700.0f, 520.0f)))
 		.SupportsMaximize(false)
 		.SupportsMinimize(false);
 
@@ -224,7 +334,8 @@ bool FClaudeApprovalDialog::Request(const FRequest& Request)
 		+ SHorizontalBox::Slot()
 		.AutoWidth()
 		[
-			MakeChoiceButton(LOCTEXT("ApprovalDeny", "Negar"), LOCTEXT("ApprovalDenyTip", "Não executar. O Claude é avisado de que você negou."),
+			MakeChoiceButton(Request.DenyLabel.IsEmpty() ? LOCTEXT("ApprovalDeny", "Negar") : Request.DenyLabel,
+				LOCTEXT("ApprovalDenyTip", "Não executar. O Claude é avisado de que você negou."),
 				Choice, EApprovalChoice::Deny, Window, false)
 		];
 
@@ -234,7 +345,9 @@ bool FClaudeApprovalDialog::Request(const FRequest& Request)
 		.AutoWidth()
 		.Padding(8.0f, 0.0f, 0.0f, 0.0f)
 		[
-			MakeChoiceButton(LOCTEXT("ApprovalAllowSession", "Permitir sempre nesta sessão"),
+			MakeChoiceButton(Request.AllowLabel.IsEmpty()
+					? LOCTEXT("ApprovalAllowSession", "Permitir sempre nesta sessão")
+					: FText::Format(LOCTEXT("ApprovalAllowSessionLabel", "{0} sempre nesta sessão"), Request.AllowLabel),
 				FText::Format(LOCTEXT("ApprovalAllowSessionTip", "Não perguntar de novo sobre {0} até fechar o editor."), Request.SessionScope),
 				Choice, EApprovalChoice::AllowForSession, Window, false)
 		];
@@ -244,7 +357,8 @@ bool FClaudeApprovalDialog::Request(const FRequest& Request)
 	.AutoWidth()
 	.Padding(8.0f, 0.0f, 0.0f, 0.0f)
 	[
-		MakeChoiceButton(LOCTEXT("ApprovalAllow", "Permitir"), LOCTEXT("ApprovalAllowTip", "Executar só desta vez."),
+		MakeChoiceButton(Request.AllowLabel.IsEmpty() ? LOCTEXT("ApprovalAllow", "Permitir") : Request.AllowLabel,
+			LOCTEXT("ApprovalAllowTip", "Executar só desta vez."),
 			Choice, EApprovalChoice::Allow, Window, true)
 	];
 
@@ -267,7 +381,21 @@ bool FClaudeApprovalDialog::Request(const FRequest& Request)
 			.AutoWrapText(true)
 		];
 
-	if (!Preview.IsEmpty())
+	if (Request.Diff.IsValid())
+	{
+		Content->AddSlot()
+		.FillHeight(1.0f)
+		.Padding(14.0f, 0.0f, 14.0f, 8.0f)
+		[
+			SNew(SBorder)
+			.BorderImage(FAppStyle::GetBrush("ToolPanel.GroupBorder"))
+			.Padding(6.0f)
+			[
+				MakeDiffView(*Request.Diff)
+			]
+		];
+	}
+	else if (!Preview.IsEmpty())
 	{
 		Content->AddSlot()
 		.FillHeight(1.0f)
@@ -411,31 +539,49 @@ bool FClaudeApprovalDialog::ApproveCliTool(const FString& ToolName, const TShare
 		ApprovalRequest.SessionKey = TEXT("cli.files");
 		ApprovalRequest.SessionScope = LOCTEXT("ApproveFilesScope", "todas as edições de arquivo");
 
-		if (ToolName == TEXT("Write"))
+		// Diff against the file as it is now; falls back to the raw old/new text when the edit doesn't apply
+		TSharedPtr<FClaudeFileDiff::FPreview> Diff = MakeShared<FClaudeFileDiff::FPreview>();
+		FString DiffError;
+		if (!bNotebook && FClaudeFileDiff::BuildPreview(ToolName, ToolInput, *Diff, DiffError))
 		{
-			ApprovalRequest.Preview = GetInputString(ToolInput, TEXT("content"));
+			ApprovalRequest.Diff = Diff;
+			ApprovalRequest.Details = FString::Printf(TEXT("%s    +%d  −%d linhas"), *Path, Diff->AddedCount, Diff->RemovedCount);
+			ApprovalRequest.AllowLabel = LOCTEXT("ApplyEdit", "Aplicar");
+			ApprovalRequest.DenyLabel = LOCTEXT("DiscardEdit", "Descartar");
 		}
-		else if (ToolName == TEXT("Edit"))
+		else if (!bNotebook)
 		{
-			ApprovalRequest.Preview = FString::Printf(TEXT("--- trocar:\n%s\n\n+++ por:\n%s"),
-				*GetInputString(ToolInput, TEXT("old_string")), *GetInputString(ToolInput, TEXT("new_string")));
+			ApprovalRequest.Details += FString::Printf(TEXT("\n\nPrévia de diff indisponível: %s."), *DiffError);
 		}
-		else if (ToolName == TEXT("MultiEdit"))
+
+		if (!ApprovalRequest.Diff.IsValid())
 		{
-			const TArray<TSharedPtr<FJsonValue>>* Edits = nullptr;
-			if (ToolInput.IsValid() && ToolInput->TryGetArrayField(TEXT("edits"), Edits))
+			if (ToolName == TEXT("Write"))
 			{
-				for (const TSharedPtr<FJsonValue>& Edit : *Edits)
+				ApprovalRequest.Preview = GetInputString(ToolInput, TEXT("content"));
+			}
+			else if (ToolName == TEXT("Edit"))
+			{
+				ApprovalRequest.Preview = FString::Printf(TEXT("--- trocar:\n%s\n\n+++ por:\n%s"),
+					*GetInputString(ToolInput, TEXT("old_string")), *GetInputString(ToolInput, TEXT("new_string")));
+			}
+			else if (ToolName == TEXT("MultiEdit"))
+			{
+				const TArray<TSharedPtr<FJsonValue>>* Edits = nullptr;
+				if (ToolInput.IsValid() && ToolInput->TryGetArrayField(TEXT("edits"), Edits))
 				{
-					const TSharedPtr<FJsonObject> EditObj = Edit.IsValid() ? Edit->AsObject() : nullptr;
-					ApprovalRequest.Preview += FString::Printf(TEXT("--- trocar:\n%s\n\n+++ por:\n%s\n\n"),
-						*GetInputString(EditObj, TEXT("old_string")), *GetInputString(EditObj, TEXT("new_string")));
+					for (const TSharedPtr<FJsonValue>& Edit : *Edits)
+					{
+						const TSharedPtr<FJsonObject> EditObj = Edit.IsValid() ? Edit->AsObject() : nullptr;
+						ApprovalRequest.Preview += FString::Printf(TEXT("--- trocar:\n%s\n\n+++ por:\n%s\n\n"),
+							*GetInputString(EditObj, TEXT("old_string")), *GetInputString(EditObj, TEXT("new_string")));
+					}
 				}
 			}
-		}
-		else if (bNotebook)
-		{
-			ApprovalRequest.Preview = GetInputString(ToolInput, TEXT("new_source"));
+			else if (bNotebook)
+			{
+				ApprovalRequest.Preview = GetInputString(ToolInput, TEXT("new_source"));
+			}
 		}
 	}
 
