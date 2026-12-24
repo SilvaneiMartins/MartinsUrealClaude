@@ -23,6 +23,7 @@
 #include "Tools/MCPTool_BlueprintQuery.h"
 #include "Tools/MCPTool_BlueprintModify.h"
 #include "Tools/MCPTool_Widget.h"
+#include "Tools/MCPTool_Data.h"
 #include "Tools/MCPTool_AnimBlueprintModify.h"
 #include "Tools/MCPTool_AssetSearch.h"
 #include "Tools/MCPTool_AssetDependencies.h"
@@ -89,6 +90,7 @@ void FMCPToolRegistry::RegisterBuiltinTools()
 	RegisterTool(MakeShared<FMCPTool_BlueprintModify>());
 	RegisterTool(MakeShared<FMCPTool_AnimBlueprintModify>());
 	RegisterTool(MakeShared<FMCPTool_Widget>());
+	RegisterTool(MakeShared<FMCPTool_Data>());
 
 	RegisterTool(MakeShared<FMCPTool_AssetSearch>());
 	RegisterTool(MakeShared<FMCPTool_AssetDependencies>());
