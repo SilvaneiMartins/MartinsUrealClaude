@@ -221,6 +221,16 @@ void FClaudeCodeSubsystem::RemoveLastExchange()
 	}
 }
 
+bool FClaudeCodeSubsystem::ExportConversation(FString& OutFilePath, FString& OutError) const
+{
+	if (!SessionManager.IsValid())
+	{
+		OutError = TEXT("Sessão indisponível.");
+		return false;
+	}
+	return SessionManager->ExportToFile(OutFilePath, OutError);
+}
+
 void FClaudeCodeSubsystem::ResetSession()
 {
 	if (SessionManager.IsValid())

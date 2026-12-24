@@ -4,6 +4,7 @@
 #include "UnrealClaudeConstants.h"
 #include "JsonUtils.h"
 #include "UnrealClaudeModule.h"
+#include "Misc/App.h"
 #include "Misc/Paths.h"
 #include "Misc/FileHelper.h"
 #include "HAL/FileManager.h"
@@ -116,6 +117,62 @@ bool FClaudeSessionManager::RemoveLastExchange()
 	{
 		DisplayPrompts.SetNum(ConversationHistory.Num());
 	}
+	return true;
+}
+
+FString FClaudeSessionManager::GetExportsDirectory()
+{
+	return FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("UnrealClaude"), TEXT("Exports"));
+}
+
+FString FClaudeSessionManager::ExportToMarkdown(const FDateTime& ExportedAt) const
+{
+	FString Markdown = FString::Printf(TEXT("# %s\n\n"), Title.IsEmpty() ? TEXT("Conversa com o Claude") : *Title);
+	Markdown += FString::Printf(TEXT("- **Projeto:** %s\n"), FApp::GetProjectName());
+	Markdown += FString::Printf(TEXT("- **Modelo:** %s\n"), Model.IsEmpty() ? TEXT("padrão do Claude Code") : *Model);
+	if (!Topic.IsEmpty())
+	{
+		Markdown += FString::Printf(TEXT("- **Assunto:** %s\n"), *Topic);
+	}
+	Markdown += FString::Printf(TEXT("- **Conversa:** %s\n"), *CurrentId);
+	Markdown += FString::Printf(TEXT("- **Exportada em:** %s\n"), *ExportedAt.ToString(TEXT("%d/%m/%Y %H:%M")));
+
+	// The bubble text (attached context shows as "[Anexado: ...]"), not the full prompt sent to Claude
+	for (int32 i = 0; i < ConversationHistory.Num(); ++i)
+	{
+		Markdown += TEXT("\n---\n\n## Você\n\n") + GetDisplayPrompt(i).TrimStartAndEnd() + TEXT("\n");
+		Markdown += TEXT("\n## Claude\n\n") + ConversationHistory[i].Value.TrimStartAndEnd() + TEXT("\n");
+	}
+	return Markdown;
+}
+
+bool FClaudeSessionManager::ExportToFile(FString& OutFilePath, FString& OutError) const
+{
+	if (ConversationHistory.Num() == 0)
+	{
+		OutError = TEXT("Esta conversa ainda não tem mensagens para exportar.");
+		return false;
+	}
+
+	// "20261224-154000-como-criar-um-ator.md": sorts by date, readable in Explorer
+	FString Slug = FPaths::MakeValidFileName(Title.IsEmpty() ? TEXT("conversa") : Title, TEXT('-')).ToLower();
+	Slug.ReplaceInline(TEXT(" "), TEXT("-"));
+	Slug.ReplaceInline(TEXT("."), TEXT(""));
+	Slug = Slug.Left(50);
+	while (Slug.EndsWith(TEXT("-")))
+	{
+		Slug.LeftChopInline(1);
+	}
+
+	const FDateTime Now = FDateTime::Now();
+	OutFilePath = FPaths::Combine(GetExportsDirectory(), Now.ToString(TEXT("%Y%m%d-%H%M%S-")) + Slug + TEXT(".md"));
+	if (!FFileHelper::SaveStringToFile(ExportToMarkdown(Now), *OutFilePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+	{
+		OutError = FString::Printf(TEXT("Não foi possível salvar %s"), *OutFilePath);
+		return false;
+	}
+
+	UE_LOG(LogUnrealClaude, Log, TEXT("Conversation exported to %s"), *OutFilePath);
 	return true;
 }
 

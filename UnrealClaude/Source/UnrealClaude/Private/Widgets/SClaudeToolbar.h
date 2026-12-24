@@ -51,6 +51,7 @@ public:
 		SLATE_EVENT(FOnToolbarAction, OnRestoreSession)
 		SLATE_EVENT(FOnToolbarAction, OnNewSession)
 		SLATE_EVENT(FOnToolbarAction, OnClear)
+		SLATE_EVENT(FOnToolbarAction, OnExport)
 		/** A- / A+: size of Claude's text */
 		SLATE_EVENT(FOnToolbarAction, OnFontSmaller)
 		SLATE_EVENT(FOnToolbarAction, OnFontLarger)
@@ -102,6 +103,7 @@ private:
 	FOnToolbarAction OnRestoreSession;
 	FOnToolbarAction OnNewSession;
 	FOnToolbarAction OnClear;
+	FOnToolbarAction OnExport;
 	FOnToolbarAction OnFontSmaller;
 	FOnToolbarAction OnFontLarger;
 	FOnConversationAction OnOpenConversation;

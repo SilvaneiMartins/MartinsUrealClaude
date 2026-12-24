@@ -13,6 +13,9 @@
 #include "Widgets/SClaudeInputArea.h"
 #include "EditorSelectionContext.h"
 #include "ComposerCommands.h"
+#include "Framework/Notifications/NotificationManager.h"
+#include "Widgets/Notifications/SNotificationList.h"
+#include "HAL/PlatformProcess.h"
 #include "ClaudeUndoGroup.h"
 #include "Widgets/SMarkdownWidget.h"
 
@@ -709,6 +712,7 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildToolbar()
 		.OnRestoreSession_Lambda([this]() { RestoreSession(); })
 		.OnNewSession_Lambda([this]() { NewSession(); })
 		.OnClear_Lambda([this]() { ClearChat(); })
+		.OnExport_Lambda([this]() { ExportConversation(); })
 		.OnOpenConversation_Lambda([this](const FString& Id) { OpenConversation(Id); })
 		.OnDeleteConversation_Lambda([this](const FString& Id) { DeleteConversation(Id); });
 }
@@ -1174,6 +1178,34 @@ void SClaudeEditorWidget::EditLastMessage()
 	InputArea->SetFocusToInputBox();
 }
 
+void SClaudeEditorWidget::ExportConversation()
+{
+	FString FilePath, Error;
+	if (!FClaudeCodeSubsystem::Get().ExportConversation(FilePath, Error))
+	{
+		FNotificationInfo Info(FText::FromString(Error));
+		Info.ExpireDuration = 5.0f;
+		FSlateNotificationManager::Get().AddNotification(Info);
+		return;
+	}
+
+	FNotificationInfo Info(LOCTEXT("ConversationExported", "Conversa exportada para Markdown"));
+	Info.SubText = FText::FromString(FPaths::GetCleanFilename(FilePath));
+	Info.ExpireDuration = 10.0f;
+	Info.bFireAndForget = true;
+	Info.ButtonDetails.Add(FNotificationButtonInfo(
+		LOCTEXT("OpenExport", "Abrir arquivo"),
+		LOCTEXT("OpenExportTip", "Abrir o .md no programa padrão"),
+		FSimpleDelegate::CreateLambda([FilePath]() { FPlatformProcess::LaunchFileInDefaultExternalApplication(*FilePath); }),
+		SNotificationItem::CS_None));
+	Info.ButtonDetails.Add(FNotificationButtonInfo(
+		LOCTEXT("ShowExport", "Mostrar na pasta"),
+		LOCTEXT("ShowExportTip", "Abrir Saved/UnrealClaude/Exports no Explorer"),
+		FSimpleDelegate::CreateLambda([FilePath]() { FPlatformProcess::ExploreFolder(*FilePath); }),
+		SNotificationItem::CS_None));
+	FSlateNotificationManager::Get().AddNotification(Info);
+}
+
 void SClaudeEditorWidget::RunCommand(const FComposerCommandInvocation& Command)
 {
 	if (!Command.Command || !InputArea.IsValid())
@@ -1260,6 +1292,10 @@ void SClaudeEditorWidget::RunCommand(const FComposerCommandInvocation& Command)
 
 	case EComposerCommand::Selection:
 		InputArea->UseSelection();
+		break;
+
+	case EComposerCommand::Export:
+		ExportConversation();
 		break;
 	}
 

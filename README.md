@@ -273,6 +273,7 @@ Digite `/` no começo da caixa de mensagem para ver os comandos. Eles rodam no e
 | `/capturar [pergunta]` | Anexa uma captura do viewport (o do PIE, se estiver rodando); com uma pergunta, já envia |
 | `/log` | Anexa os erros e warnings recentes do Output Log, como o botão **Anexar log** |
 | `/seleção` | Anexa os atores e assets selecionados, como o botão **Usar seleção** |
+| `/exportar` | Salva a conversa como Markdown (veja [Exportar para Markdown](#exportar-para-markdown)) |
 | `/nova` | Começa uma nova conversa |
 | `/limpar` | Limpa o chat e o contexto da conversa |
 
@@ -304,6 +305,10 @@ Cada conversa é salva automaticamente em `Saved/UnrealClaude/Conversations/`, u
 **Tamanho do texto:** os botões **A−** e **A+** na barra do painel mudam só o texto das respostas do Claude. A escolha fica salva para o projeto.
 
 **Nova conversa** e **Limpar chat** começam uma conversa nova sem apagar as anteriores. **Opções → Restaurar última conversa** reabre a mais recente. Se o projeto tiver o `session.json` das versões antigas, ele é movido automaticamente para o histórico.
+
+### Exportar para Markdown
+
+**Opções → Exportar para Markdown** (ou o comando `/exportar`) salva a conversa atual em `Saved/UnrealClaude/Exports/`, num arquivo como `20261224-154000-como-abro-a-porta.md`. O arquivo tem o título, o projeto, o modelo, o assunto e a data, seguidos das mensagens na ordem do chat. Anexos como seleção e log aparecem só pelo nome (`[Anexado: ...]`), sem o conteúdo enviado ao Claude. A notificação que aparece tem **Abrir arquivo** e **Mostrar na pasta**. Para exportar uma conversa antiga, abra-a pelo **Histórico** antes.
 
 ### Contexto do projeto
 
@@ -489,7 +494,7 @@ Os testes verificam a ponte sem exigir que o Unreal Editor esteja em execução.
 
 ### Testes de automação do plugin
 
-O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o histórico da conversa (`UnrealClaude.Session`), os blocos de código do Markdown (`UnrealClaude.Markdown.CodeBlocks`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
+O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o histórico e a exportação da conversa (`UnrealClaude.Session`), os blocos de código do Markdown (`UnrealClaude.Markdown.CodeBlocks`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
 
 No editor, abra **Tools → Session Frontend → Automation** e filtre por `UnrealClaude`. Para rodar sem abrir janela, com o editor fechado:
 

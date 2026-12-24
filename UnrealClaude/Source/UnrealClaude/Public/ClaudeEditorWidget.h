@@ -160,6 +160,9 @@ private:
 	/** Send the current input to Claude (or run it, when it is a "/" command) */
 	void SendMessage();
 
+	/** Save the conversation as Markdown and show a notification to open it */
+	void ExportConversation();
+
 	/** Run a "/" command typed in the composer; the command line is consumed like a sent prompt */
 	void RunCommand(const FComposerCommandInvocation& Command);
 

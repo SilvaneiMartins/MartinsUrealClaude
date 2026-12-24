@@ -16,7 +16,8 @@ enum class EComposerCommand : uint8
 	Effort,
 	Capture,
 	Log,
-	Selection
+	Selection,
+	Export
 };
 
 struct FComposerCommand

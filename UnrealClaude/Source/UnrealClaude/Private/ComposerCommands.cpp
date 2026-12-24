@@ -68,6 +68,8 @@ const TArray<FComposerCommand>& FComposerCommands::GetCommands()
 			LOCTEXT("CmdLog", "Anexa os erros e warnings recentes do Output Log") },
 		{ EComposerCommand::Selection, TEXT("seleção"), { TEXT("selection") }, EArgs::None, FString(),
 			LOCTEXT("CmdSelection", "Anexa os atores e assets selecionados") },
+		{ EComposerCommand::Export, TEXT("exportar"), { TEXT("export") }, EArgs::None, FString(),
+			LOCTEXT("CmdExport", "Salva a conversa como Markdown em Saved/UnrealClaude/Exports") },
 		{ EComposerCommand::New, TEXT("nova"), { TEXT("new") }, EArgs::None, FString(),
 			LOCTEXT("CmdNew", "Começa uma nova conversa") },
 		{ EComposerCommand::Clear, TEXT("limpar"), { TEXT("clear") }, EArgs::None, FString(),

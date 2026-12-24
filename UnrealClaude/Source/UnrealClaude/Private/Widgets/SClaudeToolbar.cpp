@@ -81,6 +81,7 @@ void SClaudeToolbar::Construct(const FArguments& InArgs)
 	OnOpenConversation = InArgs._OnOpenConversation;
 	OnDeleteConversation = InArgs._OnDeleteConversation;
 	OnClear = InArgs._OnClear;
+	OnExport = InArgs._OnExport;
 
 	ChildSlot
 	[
@@ -410,6 +411,11 @@ TSharedRef<SWidget> SClaudeToolbar::BuildOverflowMenu() const
 		LOCTEXT("ClearTip", "Limpa as mensagens exibidas e o histórico"),
 		FSlateIcon(),
 		FUIAction(FExecuteAction::CreateLambda([this]() { OnClear.ExecuteIfBound(); })));
+	MenuBuilder.AddMenuEntry(
+		LOCTEXT("ExportConversation", "Exportar para Markdown"),
+		LOCTEXT("ExportConversationTip", "Salva esta conversa como .md em Saved/UnrealClaude/Exports (também: /exportar)"),
+		FSlateIcon(),
+		FUIAction(FExecuteAction::CreateLambda([this]() { OnExport.ExecuteIfBound(); })));
 	MenuBuilder.EndSection();
 
 	MenuBuilder.BeginSection("View", LOCTEXT("ViewSection", "Exibição"));

@@ -98,6 +98,9 @@ public:
 	/** Drop the most recent exchange and save (regenerate / edit the last message) */
 	void RemoveLastExchange();
 
+	/** Save the current conversation as Markdown in Saved/UnrealClaude/Exports (see FClaudeSessionManager::ExportToFile) */
+	bool ExportConversation(FString& OutFilePath, FString& OutError) const;
+
 	/** Reset session completely (clear in-memory history and delete session file from disk) */
 	void ResetSession();
 

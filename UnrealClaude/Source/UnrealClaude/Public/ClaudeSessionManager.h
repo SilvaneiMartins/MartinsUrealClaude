@@ -39,6 +39,18 @@ public:
 	/** Drop the most recent exchange; false when the history is empty */
 	bool RemoveLastExchange();
 
+	/** The current conversation as Markdown: title, details, then each message as the chat showed it */
+	FString ExportToMarkdown(const FDateTime& ExportedAt) const;
+
+	/**
+	 * Write ExportToMarkdown to Saved/UnrealClaude/Exports/<date>-<title>.md.
+	 * @param OutError - Message for the user when it fails (e.g. nothing to export)
+	 */
+	bool ExportToFile(FString& OutFilePath, FString& OutError) const;
+
+	/** Folder holding the exported Markdown files */
+	static FString GetExportsDirectory();
+
 	/** Remember the model of the current conversation (saved with it) */
 	void SetModel(const FString& InModel) { Model = InModel; }
 
