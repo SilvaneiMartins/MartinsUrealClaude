@@ -2,6 +2,7 @@
 
 #include "MCPTaskQueue.h"
 #include "ClaudeApprovalDialog.h"
+#include "ClaudeReadOnlyMode.h"
 #include "MCPToolRegistry.h"
 #include "UnrealClaudeModule.h"
 #include "Async/Async.h"
@@ -354,11 +355,18 @@ void FMCPTaskQueue::ExecuteTask(TSharedPtr<FMCPAsyncTask> Task)
 		FTSTicker::GetCoreTicker().AddTicker(TEXT("MCPTask_Execute"), 0.0f,
 			[SharedResult, Tool, Params, CompletionEvent, bCompleted](float) -> bool
 		{
-			// Long-running tasks skip the registry, so the destructive-tool approval is applied here too
+			// Long-running tasks skip the registry, so read-only mode and the destructive-tool approval are applied here too
 			FString DeniedError;
-			*SharedResult = FClaudeApprovalDialog::ApproveTool(Tool->GetInfo().Name, Params, DeniedError)
-				? Tool->Execute(Params)
-				: FMCPToolResult::Error(DeniedError);
+			if (!FClaudeReadOnlyMode::AllowsTool(Tool->GetInfo().Annotations.bReadOnlyHint))
+			{
+				*SharedResult = FMCPToolResult::Error(FClaudeReadOnlyMode::MakeBlockedError(Tool->GetInfo().Name));
+			}
+			else
+			{
+				*SharedResult = FClaudeApprovalDialog::ApproveTool(Tool->GetInfo().Name, Params, DeniedError)
+					? Tool->Execute(Params)
+					: FMCPToolResult::Error(DeniedError);
+			}
 			*bCompleted = true;
 			CompletionEvent->Trigger();
 			return false; // One-shot, don't reschedule

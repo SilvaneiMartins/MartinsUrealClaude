@@ -292,6 +292,7 @@ Digite `/` no começo da caixa de mensagem para ver os comandos. Eles rodam no e
 | `/capturar [pergunta]` | Anexa uma captura do viewport (o do PIE, se estiver rodando); com uma pergunta, já envia |
 | `/log` | Anexa os erros e warnings recentes do Output Log, como o botão **Anexar log** |
 | `/seleção` | Anexa os atores e assets selecionados, como o botão **Usar seleção** |
+| `/somenteleitura` | Liga ou desliga o [modo somente leitura](#modo-somente-leitura) |
 | `/blueprint` | Anexa um resumo do Blueprint aberto (veja [Blueprint aberto como contexto](#blueprint-aberto-como-contexto)) |
 | `/exportar` | Salva a conversa como Markdown (veja [Exportar para Markdown](#exportar-para-markdown)) |
 | `/nova` | Começa uma nova conversa |
@@ -352,6 +353,16 @@ Tudo o que o Claude altera no editor durante uma resposta do chat (criar, mover 
 ### Execução de scripts
 
 O Claude pode escrever e executar scripts Python, comandos de console e scripts do Editor Utility, além de compilar C++ por meio do Live Coding. Cada execução depende de uma **caixa de diálogo de permissão**, negada por padrão. Consulte **Aprovação automática da execução de scripts** em [Configuração](#configuração).
+
+### Modo somente leitura
+
+Para o Claude só investigar, sem mexer em nada, ligue **Opções → Contexto → Somente leitura** ou use `/somenteleitura`. Com o modo ligado:
+
+- **Ferramentas do editor:** ele só recebe as de consulta (listar atores, consultar Blueprints, buscar assets, ler o log, capturar o viewport). As que alteram o nível ou os assets ficam escondidas e, se forem chamadas mesmo assim (inclusive por `task_submit` ou por outro cliente MCP), são recusadas antes de rodar.
+- **Ferramentas do Claude Code:** fica só com `Read`, `Grep` e `Glob`. `Write`, `Edit` e `Bash` vão em `--disallowedTools`.
+- **Avisos:** o Claude é avisado do modo e explica o que mudaria, em vez de tentar. Um chip laranja **Somente leitura** fica na linha de anexos enquanto o modo está ligado, e o **×** dele desliga.
+
+A escolha fica salva para o projeto.
 
 ### Aprovação de ações destrutivas
 
@@ -514,7 +525,7 @@ Os testes verificam a ponte sem exigir que o Unreal Editor esteja em execução.
 
 ### Testes de automação do plugin
 
-O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o resumo do Blueprint aberto (`UnrealClaude.Composer.OpenBlueprint`), o histórico e a exportação da conversa (`UnrealClaude.Session`), os blocos de código do Markdown (`UnrealClaude.Markdown.CodeBlocks`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
+O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o resumo do Blueprint aberto (`UnrealClaude.Composer.OpenBlueprint`), o modo somente leitura (`UnrealClaude.ReadOnlyMode`), o histórico e a exportação da conversa (`UnrealClaude.Session`), os blocos de código do Markdown (`UnrealClaude.Markdown.CodeBlocks`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
 
 No editor, abra **Tools → Session Frontend → Automation** e filtre por `UnrealClaude`. Para rodar sem abrir janela, com o editor fechado:
 

@@ -475,6 +475,11 @@ FString FClaudeCodeRunner::BuildCommandLine(const FClaudeRequestConfig& Config)
 		CommandLine += FString::Printf(TEXT("--allowedTools \"%s\" "), *FString::Join(AllTools, TEXT(",")));
 	}
 
+	if (Config.DisallowedTools.Num() > 0)
+	{
+		CommandLine += FString::Printf(TEXT("--disallowedTools \"%s\" "), *FString::Join(Config.DisallowedTools, TEXT(",")));
+	}
+
 	// Write prompts to files to avoid command line length limits (Error 206)
 	FString TempDir = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("UnrealClaude"));
 	IFileManager::Get().MakeDirectory(*TempDir, true);

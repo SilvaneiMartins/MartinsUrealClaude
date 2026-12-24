@@ -3,6 +3,7 @@
 #include "UnrealClaudeMCPServer.h"
 #include "MCPToolRegistry.h"
 #include "ClaudeApprovalDialog.h"
+#include "ClaudeReadOnlyMode.h"
 #include "MCPResponseFormatter.h"
 #include "UnrealClaudeModule.h"
 #include "UnrealClaudeConstants.h"
@@ -192,6 +193,12 @@ bool FUnrealClaudeMCPServer::HandleListTools(const FHttpServerRequest& Request, 
 		TArray<FMCPToolInfo> Tools = ToolRegistry->GetAllTools();
 		for (const FMCPToolInfo& Tool : Tools)
 		{
+			// Read-only mode: Claude only sees the query tools
+			if (!FClaudeReadOnlyMode::AllowsTool(Tool.Annotations.bReadOnlyHint))
+			{
+				continue;
+			}
+
 			TSharedPtr<FJsonObject> ToolJson = MakeShared<FJsonObject>();
 			ToolJson->SetStringField(TEXT("name"), Tool.Name);
 			ToolJson->SetStringField(TEXT("description"), Tool.Description);

@@ -18,6 +18,7 @@ enum class EComposerCommand : uint8
 	Log,
 	Selection,
 	Blueprint,
+	ReadOnly,
 	Export
 };
 

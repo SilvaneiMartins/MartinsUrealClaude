@@ -5,6 +5,7 @@
 #include "ClaudeCodeRunner.h"
 #include "ClaudeSessionManager.h"
 #include "ProjectContext.h"
+#include "ClaudeReadOnlyMode.h"
 #include "ScriptExecutionManager.h"
 #include "UnrealClaudeModule.h"
 #include "UnrealClaudeConstants.h"
@@ -102,6 +103,11 @@ bool FClaudeCodeSubsystem::SendPrompt(
 	Config.AllowedTools = { TEXT("Read"), TEXT("Write"), TEXT("Edit"), TEXT("Grep"), TEXT("Glob"), TEXT("Bash") };
 	const UUnrealClaudeSettings* Settings = GetDefault<UUnrealClaudeSettings>();
 	Config.bApproveFileEdits = !(Settings && Settings->bAutoApproveClaudeCodeEdits);
+	if (FClaudeReadOnlyMode::IsEnabled())
+	{
+		Config.AllowedTools = FClaudeReadOnlyMode::GetCliAllowedTools();
+		Config.DisallowedTools = FClaudeReadOnlyMode::GetCliBlockedTools();
+	}
 
 	Config.AttachedImagePaths = Options.AttachedImagePaths;
 	Config.Model = Options.Model;
@@ -125,6 +131,11 @@ bool FClaudeCodeSubsystem::SendPrompt(
 	if (!CustomSystemPrompt.IsEmpty())
 	{
 		Config.SystemPrompt += TEXT("\n\n") + CustomSystemPrompt;
+	}
+
+	if (FClaudeReadOnlyMode::IsEnabled())
+	{
+		Config.SystemPrompt += FClaudeReadOnlyMode::GetSystemPromptNote();
 	}
 
 	Config.OnStreamEvent = Options.OnStreamEvent;

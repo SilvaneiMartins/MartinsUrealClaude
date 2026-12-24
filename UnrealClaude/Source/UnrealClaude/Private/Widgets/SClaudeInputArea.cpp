@@ -33,6 +33,7 @@
 #include "IImageWrapper.h"
 #include "ClaudeLogCapture.h"
 #include "OpenBlueprintContext.h"
+#include "ClaudeReadOnlyMode.h"
 #include "ClaudeSubsystem.h"
 #include "ProjectContext.h"
 #include "Engine/Blueprint.h"
@@ -469,6 +470,51 @@ void SClaudeInputArea::RebuildContextChips()
 	});
 	// Always shown: the standing context chips tell what goes with every message
 	ContextChips->SetVisibility(EVisibility::Visible);
+
+	// Read-only mode, only while on; × turns it off
+	ContextChips->AddSlot()
+	[
+		SNew(SBorder)
+		.BorderImage(&ClaudeComposerStyle::ChipBrush())
+		.Padding(FMargin(8.0f, 2.0f, 2.0f, 2.0f))
+		.Visibility_Lambda([]() { return FClaudeReadOnlyMode::IsEnabled() ? EVisibility::Visible : EVisibility::Collapsed; })
+		.ToolTipText(LOCTEXT("ReadOnlyChipTip", "O Claude só consulta: lê arquivos, atores, Blueprints, assets e logs, mas não escreve arquivos, não roda comandos e não altera o nível."))
+		[
+			SNew(SHorizontalBox)
+
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			[
+				SNew(STextBlock)
+				.Text(LOCTEXT("ReadOnlyChip", "Somente leitura"))
+				.TextStyle(FAppStyle::Get(), "SmallText")
+				.ColorAndOpacity(FSlateColor(FLinearColor::FromSRGBColor(FColor(240, 190, 90))))
+			]
+
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(4.0f, 0.0f, 0.0f, 0.0f)
+			[
+				SNew(SButton)
+				.ButtonStyle(FAppStyle::Get(), "SimpleButton")
+				.ContentPadding(FMargin(4.0f, 0.0f))
+				.IsFocusable(false)
+				.ToolTipText(LOCTEXT("ReadOnlyOffTip", "Desligar o modo somente leitura"))
+				.OnClicked_Lambda([]()
+				{
+					FClaudeReadOnlyMode::SetEnabled(false);
+					return FReply::Handled();
+				})
+				[
+					SNew(STextBlock)
+					.Text(LOCTEXT("RemoveContext", "×"))
+					.ColorAndOpacity(FSlateColor(FLinearColor(0.8f, 0.8f, 0.85f)))
+				]
+			]
+		]
+	];
 
 	ContextChips->AddSlot()
 	[

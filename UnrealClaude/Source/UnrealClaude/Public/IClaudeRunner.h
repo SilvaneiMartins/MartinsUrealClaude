@@ -121,6 +121,9 @@ struct UNREALCLAUDE_API FClaudeRequestConfig
 	/** Allow Claude to use tools (Read, Write, Bash, etc.) */
 	TArray<FString> AllowedTools;
 
+	/** Tools Claude may not use at all (--disallowedTools; honored even with bSkipPermissions) */
+	TArray<FString> DisallowedTools;
+
 	/** Optional paths to attached clipboard images (PNG) for Claude to read */
 	TArray<FString> AttachedImagePaths;
 

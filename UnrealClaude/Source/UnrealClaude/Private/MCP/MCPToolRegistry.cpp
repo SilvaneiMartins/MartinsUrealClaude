@@ -6,6 +6,7 @@
 #include "UnrealClaudeConstants.h"
 #include "ClaudeUndoGroup.h"
 #include "ClaudeApprovalDialog.h"
+#include "ClaudeReadOnlyMode.h"
 #include "Containers/Ticker.h"
 
 #include "Tools/MCPTool_SpawnActor.h"
@@ -185,6 +186,12 @@ TArray<FMCPToolInfo> FMCPToolRegistry::GetAllTools() const
 /** Run a tool on the game thread: ask approval for destructive calls, then record its changes for undo */
 static FMCPToolResult ExecuteWithUndo(IMCPTool& Tool, const FString& ToolName, const TSharedRef<FJsonObject>& Params)
 {
+	// Read-only mode blocks before asking anything
+	if (!FClaudeReadOnlyMode::AllowsTool(Tool.GetInfo().Annotations.bReadOnlyHint))
+	{
+		return FMCPToolResult::Error(FClaudeReadOnlyMode::MakeBlockedError(ToolName));
+	}
+
 	// Approval comes first so a denied call never opens an (empty) undo transaction
 	FString DeniedError;
 	if (!FClaudeApprovalDialog::ApproveTool(ToolName, Params, DeniedError))

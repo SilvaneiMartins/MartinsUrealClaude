@@ -13,6 +13,7 @@
 #include "Widgets/SClaudeInputArea.h"
 #include "EditorSelectionContext.h"
 #include "ComposerCommands.h"
+#include "ClaudeReadOnlyMode.h"
 #include "Framework/Notifications/NotificationManager.h"
 #include "Widgets/Notifications/SNotificationList.h"
 #include "HAL/PlatformProcess.h"
@@ -1316,6 +1317,17 @@ void SClaudeEditorWidget::RunCommand(const FComposerCommandInvocation& Command)
 
 	case EComposerCommand::Blueprint:
 		InputArea->AttachOpenBlueprint();
+		break;
+
+	case EComposerCommand::ReadOnly:
+		FClaudeReadOnlyMode::SetEnabled(!FClaudeReadOnlyMode::IsEnabled());
+		{
+			FNotificationInfo Info(FClaudeReadOnlyMode::IsEnabled()
+				? LOCTEXT("ReadOnlyOn", "Somente leitura ligado: o Claude só consulta, sem alterar arquivos nem o nível.")
+				: LOCTEXT("ReadOnlyOff", "Somente leitura desligado: o Claude volta a poder fazer alterações."));
+			Info.ExpireDuration = 4.0f;
+			FSlateNotificationManager::Get().AddNotification(Info);
+		}
 		break;
 
 	case EComposerCommand::Export:

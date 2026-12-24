@@ -70,6 +70,8 @@ const TArray<FComposerCommand>& FComposerCommands::GetCommands()
 			LOCTEXT("CmdSelection", "Anexa os atores e assets selecionados") },
 		{ EComposerCommand::Blueprint, TEXT("blueprint"), { TEXT("bp") }, EArgs::None, FString(),
 			LOCTEXT("CmdBlueprint", "Anexa um resumo do Blueprint aberto no editor") },
+		{ EComposerCommand::ReadOnly, TEXT("somenteleitura"), { TEXT("readonly") }, EArgs::None, FString(),
+			LOCTEXT("CmdReadOnly", "Liga ou desliga o modo somente leitura (o Claude só consulta)") },
 		{ EComposerCommand::Export, TEXT("exportar"), { TEXT("export") }, EArgs::None, FString(),
 			LOCTEXT("CmdExport", "Salva a conversa como Markdown em Saved/UnrealClaude/Exports") },
 		{ EComposerCommand::New, TEXT("nova"), { TEXT("new") }, EArgs::None, FString(),

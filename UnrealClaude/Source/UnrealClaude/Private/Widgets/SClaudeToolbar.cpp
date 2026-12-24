@@ -8,6 +8,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Misc/MessageDialog.h"
 #include "ClaudeCliVersion.h"
+#include "ClaudeReadOnlyMode.h"
 #include "Widgets/SWindow.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "HAL/PlatformProcess.h"
@@ -389,6 +390,16 @@ TSharedRef<SWidget> SClaudeToolbar::BuildOverflowMenu() const
 			FExecuteAction::CreateLambda([this]() { OnProjectContextChanged.ExecuteIfBound(!bProjectContextEnabled.Get()); }),
 			FCanExecuteAction(),
 			FIsActionChecked::CreateLambda([this]() { return bProjectContextEnabled.Get(); })),
+		NAME_None,
+		EUserInterfaceActionType::ToggleButton);
+	MenuBuilder.AddMenuEntry(
+		LOCTEXT("ReadOnlyMode", "Somente leitura"),
+		LOCTEXT("ReadOnlyModeTip", "O Claude só consulta: lê arquivos, atores, Blueprints, assets e logs, mas não escreve arquivos, não roda comandos e não altera o nível (também: /somenteleitura)"),
+		FSlateIcon(),
+		FUIAction(
+			FExecuteAction::CreateLambda([]() { FClaudeReadOnlyMode::SetEnabled(!FClaudeReadOnlyMode::IsEnabled()); }),
+			FCanExecuteAction(),
+			FIsActionChecked::CreateLambda([]() { return FClaudeReadOnlyMode::IsEnabled(); })),
 		NAME_None,
 		EUserInterfaceActionType::ToggleButton);
 	MenuBuilder.AddMenuEntry(
