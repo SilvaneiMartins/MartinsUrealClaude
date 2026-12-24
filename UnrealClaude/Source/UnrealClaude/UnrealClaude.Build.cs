@@ -70,7 +70,10 @@ public class UnrealClaude : ModuleRules
 				"EnhancedInput",
 				// UMG Widget Blueprints (widget tool)
 				"UMG",
-				"UMGEditor"
+				"UMGEditor",
+				// Niagara systems and user parameters (niagara tool)
+				"Niagara",
+				"NiagaraCore"
 			}
 		);
 

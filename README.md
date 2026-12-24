@@ -407,6 +407,7 @@ O plugin inclui um servidor do Model Context Protocol (MCP) com mais de 20 ferra
 - **Enhanced Input** — gerencia ações de entrada e contextos de mapeamento.
 - **Interface (UMG)** — cria Widget Blueprints e monta a hierarquia do designer (veja abaixo).
 - **Dados** — cria e edita Data Tables e Data Assets de qualquer struct ou classe (veja abaixo).
+- **Niagara** — cria sistemas de efeitos a partir de templates e ajusta os parâmetros expostos (veja abaixo).
 - **Utilitários** — oferece comandos de console, Output Log, captura da viewport e execução de scripts.
 - **Fila de tarefas assíncronas** — executa em segundo plano operações demoradas.
 
@@ -438,6 +439,20 @@ A ferramenta `data` (domínio `data` do roteador `unreal_ue`) trabalha com qualq
 | `get_data_asset` / `set_data_asset` | Lê ou altera as propriedades editáveis. |
 
 Os valores usam o formato de texto do Unreal, por exemplo `12.5`, `True`, `(X=1,Y=2,Z=0)`, um caminho de asset ou o nome de um enum. Números, booleanos, listas e objetos JSON também são aceitos. Como nas outras ferramentas, as alterações podem ser desfeitas com Ctrl+Z e não são salvas no disco.
+
+#### Niagara
+
+A ferramenta `niagara` (domínio `niagara` do roteador `unreal_ue`) cobre o caminho mais comum de efeitos: partir de um template, ajustar os parâmetros expostos (`User.*`) e colocar no nível. Assim você pode pedir coisas como "crie uma explosão laranja a partir do template e coloque na frente da porta".
+
+| Operação | O que faz |
+|---|---|
+| `list_templates` | Lista os templates de sistema que vêm com o engine, ou os sistemas de uma pasta. |
+| `create_system` | Copia um template ou sistema existente para o projeto, em `/Game/VFX` por padrão. |
+| `get_parameters` | Mostra os parâmetros de usuário com tipo e valor. Num ator do nível, mostra também os overrides dele. |
+| `set_parameters` | Com `system_path`, muda o valor padrão no asset. Com `actor_name`, sobrescreve o valor só naquele ator. |
+| `spawn_system` | Coloca um ator Niagara com o sistema numa posição do nível. |
+
+Os parâmetros aceitos são `float`, `int`, `bool`, vetores de 2 a 4 componentes, posição, cor (`{r,g,b,a}` ou `"#RRGGBB"`) e referência a asset. Data interfaces e a edição dos emissores e módulos ficam de fora: para isso, abra o sistema no editor do Niagara. A ferramenta exige o plugin Niagara, que já vem ativo por padrão no UE 5.
 
 Para consultar a documentação completa das ferramentas MCP, incluindo parâmetros, exemplos e detalhes da API, acesse o repositório da [ponte MCP do UnrealClaude](https://github.com/SilvaneiMartins/ue5-mcp-bridge-martins).
 
@@ -566,7 +581,7 @@ Os testes verificam a ponte sem exigir que o Unreal Editor esteja em execução.
 
 ### Testes de automação do plugin
 
-O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o resumo do Blueprint aberto (`UnrealClaude.Composer.OpenBlueprint`), o modo somente leitura (`UnrealClaude.ReadOnlyMode`), a prévia de diff (`UnrealClaude.FileDiff`), a ferramenta de Widget Blueprints (`UnrealClaude.MCP.Tools.Widget`), a de Data Tables e Data Assets (`UnrealClaude.MCP.Tools.Data`), o histórico e a exportação da conversa (`UnrealClaude.Session`), os blocos de código do Markdown (`UnrealClaude.Markdown.CodeBlocks`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
+O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o resumo do Blueprint aberto (`UnrealClaude.Composer.OpenBlueprint`), o modo somente leitura (`UnrealClaude.ReadOnlyMode`), a prévia de diff (`UnrealClaude.FileDiff`), a ferramenta de Widget Blueprints (`UnrealClaude.MCP.Tools.Widget`), a de Data Tables e Data Assets (`UnrealClaude.MCP.Tools.Data`), a de Niagara (`UnrealClaude.MCP.Tools.Niagara`), o histórico e a exportação da conversa (`UnrealClaude.Session`), os blocos de código do Markdown (`UnrealClaude.Markdown.CodeBlocks`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
 
 No editor, abra **Tools → Session Frontend → Automation** e filtre por `UnrealClaude`. Para rodar sem abrir janela, com o editor fechado:
 
