@@ -67,7 +67,10 @@ public class UnrealClaude : ModuleRules
 				// Asset saving
 				"EditorScriptingUtilities",
 				// Enhanced Input
-				"EnhancedInput"
+				"EnhancedInput",
+				// UMG Widget Blueprints (widget tool)
+				"UMG",
+				"UMGEditor"
 			}
 		);
 

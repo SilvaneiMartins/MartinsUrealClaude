@@ -405,8 +405,23 @@ O plugin inclui um servidor do Model Context Protocol (MCP) com mais de 20 ferra
 - **Personagens** — configura personagens, ajustes de movimento e consultas de dados.
 - **Materiais** — opera em materiais e instâncias de materiais.
 - **Enhanced Input** — gerencia ações de entrada e contextos de mapeamento.
+- **Interface (UMG)** — cria Widget Blueprints e monta a hierarquia do designer (veja abaixo).
 - **Utilitários** — oferece comandos de console, Output Log, captura da viewport e execução de scripts.
 - **Fila de tarefas assíncronas** — executa em segundo plano operações demoradas.
+
+#### Widget Blueprints (UMG)
+
+A ferramenta `widget` (domínio `widget` do roteador `unreal_ue`) monta telas no designer de UMG. Assim você pode pedir coisas como "crie um menu de pausa com o título Pausado e os botões Continuar e Sair, centralizado na tela". As operações são:
+
+| Operação | O que faz |
+|---|---|
+| `create` | Cria o Widget Blueprint (padrão em `/Game/UI`) com um painel raiz, `CanvasPanel` por padrão. |
+| `get_tree` | Mostra a hierarquia com tipos, textos e slots. |
+| `add_widget` | Adiciona `TextBlock`, `Button`, `Image`, `VerticalBox`, `HorizontalBox`, `Overlay`, `Border`, `SizeBox`, `ScrollBox`, `ProgressBar`, `Slider`, `CheckBox`, `EditableTextBox`, `Spacer` ou outro Widget Blueprint dentro de um painel. Um `text` num `Button` cria o rótulo dele. |
+| `set_widget` | Altera texto, tamanho da fonte, cor, visibilidade, imagem, porcentagem e qualquer outra propriedade pelo nome. |
+| `remove_widget` | Remove o widget e os filhos dele. |
+
+O layout depende do painel pai. Dentro de um `CanvasPanel` valem `position`, `size`, `anchors` (por exemplo `center` ou `stretch`), `alignment`, `auto_size` e `z_order`. Dentro de caixas, `Overlay`, `Border` e `Button` valem `padding`, `h_align`, `v_align` e `fill`. Cada alteração compila o Widget Blueprint e pode ser desfeita com Ctrl+Z. O asset fica modificado no editor, sem salvar no disco, como nas outras ferramentas de Blueprint.
 
 Para consultar a documentação completa das ferramentas MCP, incluindo parâmetros, exemplos e detalhes da API, acesse o repositório da [ponte MCP do UnrealClaude](https://github.com/SilvaneiMartins/ue5-mcp-bridge-martins).
 
@@ -535,7 +550,7 @@ Os testes verificam a ponte sem exigir que o Unreal Editor esteja em execução.
 
 ### Testes de automação do plugin
 
-O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o resumo do Blueprint aberto (`UnrealClaude.Composer.OpenBlueprint`), o modo somente leitura (`UnrealClaude.ReadOnlyMode`), a prévia de diff (`UnrealClaude.FileDiff`), o histórico e a exportação da conversa (`UnrealClaude.Session`), os blocos de código do Markdown (`UnrealClaude.Markdown.CodeBlocks`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
+O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o resumo do Blueprint aberto (`UnrealClaude.Composer.OpenBlueprint`), o modo somente leitura (`UnrealClaude.ReadOnlyMode`), a prévia de diff (`UnrealClaude.FileDiff`), a ferramenta de Widget Blueprints (`UnrealClaude.MCP.Tools.Widget`), o histórico e a exportação da conversa (`UnrealClaude.Session`), os blocos de código do Markdown (`UnrealClaude.Markdown.CodeBlocks`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
 
 No editor, abra **Tools → Session Frontend → Automation** e filtre por `UnrealClaude`. Para rodar sem abrir janela, com o editor fechado:
 
