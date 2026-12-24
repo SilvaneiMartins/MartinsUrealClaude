@@ -8,6 +8,7 @@
 #include "Brushes/SlateDynamicImageBrush.h"
 #include "EditorSelectionContext.h"
 #include "ComposerMentions.h"
+#include "ComposerCommands.h"
 #include "Widgets/Views/SListView.h"
 
 class SMultiLineEditableTextBox;
@@ -94,6 +95,15 @@ public:
 	/** Drop all attached context (after sending) */
 	void ClearContextItems();
 
+	/** Attach the level / Content Browser selection as a chip (notification when nothing is selected) */
+	void UseSelection();
+
+	/** Attach the recent Output Log errors and warnings as a chip (notification when there are none) */
+	void AttachRecentLog();
+
+	/** Attach a capture of the PIE or level viewport as an image. Returns false (with a notification) on failure. */
+	bool AttachViewportCapture();
+
 	/** Set focus to the input text box (for IME support) */
 	void SetFocusToInputBox();
 
@@ -137,6 +147,27 @@ private:
 
 	TSharedRef<ITableRow> GenerateMentionRow(TSharedPtr<FComposerMention> Mention, const TSharedRef<STableViewBase>& OwnerTable);
 
+	// "/" commands: while the whole input is "/name..." on one line, list matching commands (then the
+	// choices of /modelo and /esforço). Enter runs the command through OnSend; Tab only completes it
+
+	/** Open / filter / close the command list from the current text */
+	void UpdateCommandList();
+
+	/** Put the row's text in the box; when bRun and the row is runnable, send it right away */
+	void AcceptCommand(TSharedPtr<FComposerCommandSuggestion> Suggestion, bool bRun);
+
+	void CloseCommandList();
+	bool IsCommandListOpen() const;
+	void MoveCommandSelection(int32 Direction);
+
+	TSharedRef<ITableRow> GenerateCommandRow(TSharedPtr<FComposerCommandSuggestion> Suggestion, const TSharedRef<STableViewBase>& OwnerTable);
+
+	/** Row layout shared by the "@" and "/" lists: colored tag, main text, optional detail line */
+	static TSharedRef<SWidget> MakePopupRowContent(const FText& TagText, const FLinearColor& TagColor, const FString& Label, const FString& Detail, bool bDimmed);
+
+	/** Replace the text and put the caret at the end */
+	void SetTextAndMoveCaretToEnd(const FString& NewText);
+
 	/** Input lines without carriage returns (caret offsets are per line) */
 	TArray<FString> GetInputLines() const;
 
@@ -172,6 +203,9 @@ private:
 
 	/** Convert an image on disk to PNG in the screenshots folder and attach it. Returns false (with a notification) on failure. */
 	bool AttachImageFromFile(const FString& SourcePath);
+
+	/** Add a PNG that is already in the screenshots folder to the attachments */
+	void AddAttachedImage(const FString& SavedPath);
 
 	/** Small text button used in the composer footer */
 	static TSharedRef<SWidget> MakeFooterButton(const FText& Label, const FText& Tooltip, FOnClicked OnClicked);
@@ -248,6 +282,14 @@ private:
 
 	/** True while AcceptMention rewrites the text (so the change doesn't reopen the list) */
 	bool bApplyingMention = false;
+
+	/** Popup above the text input holding the "/" command list */
+	TSharedPtr<SMenuAnchor> CommandMenu;
+	TSharedPtr<SListView<TSharedPtr<FComposerCommandSuggestion>>> CommandList;
+	TArray<TSharedPtr<FComposerCommandSuggestion>> CommandItems;
+
+	/** True while AcceptCommand rewrites the text */
+	bool bApplyingCommand = false;
 
 	TAttribute<bool> bIsWaiting;
 	FOnInputAction OnSend;

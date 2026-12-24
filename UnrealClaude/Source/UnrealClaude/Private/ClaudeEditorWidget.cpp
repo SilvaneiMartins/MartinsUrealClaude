@@ -12,6 +12,7 @@
 #include "Widgets/SClaudeToolbar.h"
 #include "Widgets/SClaudeInputArea.h"
 #include "EditorSelectionContext.h"
+#include "ComposerCommands.h"
 #include "ClaudeUndoGroup.h"
 #include "Widgets/SMarkdownWidget.h"
 
@@ -861,6 +862,13 @@ void SClaudeEditorWidget::RebuildChatMessages()
 
 void SClaudeEditorWidget::SendMessage()
 {
+	FComposerCommandInvocation Command;
+	if (FComposerCommands::Parse(CurrentInputText, Command))
+	{
+		RunCommand(Command);
+		return;
+	}
+
 	TArray<FString> ImagePaths;
 	if (InputArea.IsValid())
 	{
@@ -982,6 +990,98 @@ void SClaudeEditorWidget::SendMessage()
 	{
 		OnClaudeResponse(TEXT("Não foi possível iniciar o Claude. Veja o Output Log (LogUnrealClaude) para detalhes."), false);
 	}
+}
+
+void SClaudeEditorWidget::RunCommand(const FComposerCommandInvocation& Command)
+{
+	if (!Command.Command || !InputArea.IsValid())
+	{
+		return;
+	}
+
+	// Only the text: images and chips already attached stay for the next message
+	InputArea->AddToHistory(CurrentInputText);
+	CurrentInputText.Empty();
+	InputArea->SetText(FString());
+
+	const FString& Args = Command.Args;
+	switch (Command.Command->Id)
+	{
+	case EComposerCommand::Help:
+		AddMessage(FComposerCommands::MakeHelpText(), false);
+		break;
+
+	case EComposerCommand::New:
+	case EComposerCommand::Clear:
+		if (bIsWaitingForResponse)
+		{
+			AddMessage(TEXT("Aguarde a resposta atual terminar (ou pare com Esc) antes de limpar a conversa."), false);
+		}
+		else if (Command.Command->Id == EComposerCommand::New)
+		{
+			NewSession();
+		}
+		else
+		{
+			ClearChat();
+		}
+		break;
+
+	case EComposerCommand::Model:
+	case EComposerCommand::Effort:
+	{
+		const bool bModel = Command.Command->Id == EComposerCommand::Model;
+		const TArray<FClaudeToolbarChoice>& Choices = *FComposerCommands::GetChoices(Command.Command->Id);
+		FString& Selected = bModel ? SelectedModel : SelectedEffort;
+		const TCHAR* What = bModel ? TEXT("Modelo") : TEXT("Esforço");
+		const FString Usage = FString::Printf(TEXT("Opções: %s. Ex.: `/%s %s`"),
+			*FComposerCommands::DescribeChoices(Choices), *Command.Command->Name, *FComposerCommands::GetChoiceToken(Choices.Last()));
+
+		FString Value;
+		if (Args.IsEmpty())
+		{
+			AddMessage(FString::Printf(TEXT("%s atual: **%s**. %s"), What, *SClaudeToolbar::GetChoiceLabel(Choices, Selected).ToString(), *Usage), false);
+		}
+		else if (!FComposerCommands::ResolveChoice(Choices, Args, Value))
+		{
+			AddMessage(FString::Printf(TEXT("%s desconhecido: \"%s\". %s"), What, *Args, *Usage), false);
+		}
+		else
+		{
+			Selected = Value;
+			if (bModel)
+			{
+				ActiveModelName.Empty();  // Shown again once the CLI reports the resolved name
+			}
+			SavePreferences();
+			AddMessage(FString::Printf(TEXT("%s: **%s** (vale para as próximas mensagens)."), What, *SClaudeToolbar::GetChoiceLabel(Choices, Value).ToString()), false);
+		}
+		break;
+	}
+
+	case EComposerCommand::Capture:
+		if (InputArea->AttachViewportCapture() && !Args.IsEmpty())
+		{
+			// "/capturar <pergunta>": the question goes out with the capture, unless Claude is still replying
+			InputArea->SetText(Args);
+			CurrentInputText = Args;
+			if (!bIsWaitingForResponse)
+			{
+				SendMessage();
+			}
+		}
+		break;
+
+	case EComposerCommand::Log:
+		InputArea->AttachRecentLog();
+		break;
+
+	case EComposerCommand::Selection:
+		InputArea->UseSelection();
+		break;
+	}
+
+	InputArea->SetFocusToInputBox();
 }
 
 void SClaudeEditorWidget::OnClaudeResponse(const FString& Response, bool bSuccess)

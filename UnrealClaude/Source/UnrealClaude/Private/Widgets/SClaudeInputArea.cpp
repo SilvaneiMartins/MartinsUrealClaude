@@ -184,6 +184,38 @@ void SClaudeInputArea::Construct(const FArguments& InArgs)
 					]
 				]
 
+				// Anchor for the "/" command list (same place as the mention list; only one is open at a time)
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				[
+					SAssignNew(CommandMenu, SMenuAnchor)
+					.Placement(MenuPlacement_AboveAnchor)
+					.Method(EPopupMethod::UseCurrentWindow)
+					.MenuContent(
+						SNew(SBorder)
+						.BorderImage(FAppStyle::GetBrush("Menu.Background"))
+						.Padding(2.0f)
+						[
+							SNew(SBox)
+							.WidthOverride(380.0f)
+							.MaxDesiredHeight(280.0f)
+							[
+								SAssignNew(CommandList, SListView<TSharedPtr<FComposerCommandSuggestion>>)
+								.ListItemsSource(&CommandItems)
+								.SelectionMode(ESelectionMode::Single)
+								.OnGenerateRow(this, &SClaudeInputArea::GenerateCommandRow)
+								.OnMouseButtonClick_Lambda([this](TSharedPtr<FComposerCommandSuggestion> Suggestion)
+								{
+									AcceptCommand(Suggestion, true);
+								})
+							]
+						])
+					[
+						SNew(SSpacer)
+						.Size(FVector2D(1.0f, 0.0f))
+					]
+				]
+
 				// Text input grows with its content up to MaxInputHeight, then scrolls
 				+ SVerticalBox::Slot()
 				.AutoHeight()
@@ -313,7 +345,7 @@ void SClaudeInputArea::Construct(const FArguments& InArgs)
 			.FillWidth(1.0f)
 			[
 				SNew(STextBlock)
-				.Text(LOCTEXT("ComposerHint", "Enter envia  ·  Shift+Enter quebra linha  ·  @ menciona atores e assets  ·  seta para cima repete  ·  Esc para"))
+				.Text(LOCTEXT("ComposerHint", "Enter envia  ·  Shift+Enter quebra linha  ·  @ menciona atores e assets  ·  / comandos  ·  seta para cima repete  ·  Esc para"))
 				.TextStyle(FAppStyle::Get(), "SmallText")
 				.ColorAndOpacity(MutedText)
 				.AutoWrapText(true)
@@ -469,6 +501,18 @@ void SClaudeInputArea::RebuildContextChips()
 
 FReply SClaudeInputArea::HandleUseSelectionClicked()
 {
+	UseSelection();
+	return FReply::Handled();
+}
+
+FReply SClaudeInputArea::HandleAttachLogClicked()
+{
+	AttachRecentLog();
+	return FReply::Handled();
+}
+
+void SClaudeInputArea::UseSelection()
+{
 	const FEditorSelectionSnapshot Snapshot = FEditorSelectionContext::Capture();
 	if (Snapshot.IsEmpty())
 	{
@@ -479,10 +523,9 @@ FReply SClaudeInputArea::HandleUseSelectionClicked()
 		AddContextItem({ TEXT("selection"), TEXT("Seleção: ") + Snapshot.Summary, Snapshot.PromptContext });
 	}
 	SetFocusToInputBox();
-	return FReply::Handled();
 }
 
-FReply SClaudeInputArea::HandleAttachLogClicked()
+void SClaudeInputArea::AttachRecentLog()
 {
 	// Everything still in the capture buffer (the most recent problems since the editor started)
 	const FLogErrorContext Log = FClaudeLogCapture::Get().BuildContext(0, TEXT("erros recentes desta sessão do editor"));
@@ -495,7 +538,6 @@ FReply SClaudeInputArea::HandleAttachLogClicked()
 		AddContextItem({ TEXT("log"), TEXT("Log: ") + Log.Summary, Log.PromptContext });
 	}
 	SetFocusToInputBox();
-	return FReply::Handled();
 }
 
 bool SClaudeInputArea::HasAttachedImages() const
@@ -757,6 +799,27 @@ FReply SClaudeInputArea::HandleInputKeyDown(const FGeometry& MyGeometry, const F
 {
 	const FKey Key = KeyEvent.GetKey();
 
+	// While the command list is open: arrows pick, Enter runs (or completes /modelo, /esforço), Tab completes
+	if (IsCommandListOpen())
+	{
+		if (Key == EKeys::Up || Key == EKeys::Down)
+		{
+			MoveCommandSelection(Key == EKeys::Up ? -1 : 1);
+			return FReply::Handled();
+		}
+		if (Key == EKeys::Enter || Key == EKeys::Tab)
+		{
+			TArray<TSharedPtr<FComposerCommandSuggestion>> Selected = CommandList->GetSelectedItems();
+			AcceptCommand(Selected.Num() > 0 ? Selected[0] : nullptr, Key == EKeys::Enter);
+			return FReply::Handled();
+		}
+		if (Key == EKeys::Escape)
+		{
+			CloseCommandList();
+			return FReply::Handled();
+		}
+	}
+
 	// While the mention list is open the arrows, Enter/Tab and Esc drive the list
 	if (IsMentionOpen())
 	{
@@ -814,9 +877,10 @@ void SClaudeInputArea::HandleTextChanged(const FText& NewText)
 		// User edited the text: stop treating the box as a history entry
 		HistoryIndex = INDEX_NONE;
 	}
-	if (!bApplyingHistory && !bApplyingMention)
+	if (!bApplyingHistory && !bApplyingMention && !bApplyingCommand)
 	{
 		UpdateMention();
+		UpdateCommandList();
 	}
 	OnTextChangedDelegate.ExecuteIfBound(CurrentInputText);
 }
@@ -985,48 +1049,157 @@ TSharedRef<ITableRow> SClaudeInputArea::GenerateMentionRow(TSharedPtr<FComposerM
 		.Padding(FMargin(6.0f, 3.0f))
 		.ToolTipText(FText::FromString(Mention->Reference))
 		[
-			SNew(SHorizontalBox)
+			MakePopupRowContent(KindText, KindColor, Mention->Label, Mention->Detail, Mention->Reference.IsEmpty())
+		];
+}
 
-			+ SHorizontalBox::Slot()
-			.AutoWidth()
-			.VAlign(VAlign_Center)
-			.Padding(0.0f, 0.0f, 8.0f, 0.0f)
+TSharedRef<SWidget> SClaudeInputArea::MakePopupRowContent(const FText& TagText, const FLinearColor& TagColor, const FString& Label, const FString& Detail, bool bDimmed)
+{
+	return SNew(SHorizontalBox)
+
+		+ SHorizontalBox::Slot()
+		.AutoWidth()
+		.VAlign(VAlign_Center)
+		.Padding(0.0f, 0.0f, 8.0f, 0.0f)
+		[
+			SNew(SBox)
+			.WidthOverride(52.0f)
 			[
-				SNew(SBox)
-				.WidthOverride(44.0f)
-				[
-					SNew(STextBlock)
-					.Text(KindText)
-					.TextStyle(FAppStyle::Get(), "SmallText")
-					.ColorAndOpacity(FSlateColor(KindColor))
-				]
+				SNew(STextBlock)
+				.Text(TagText)
+				.TextStyle(FAppStyle::Get(), "SmallText")
+				.ColorAndOpacity(FSlateColor(TagColor))
 			]
+		]
 
-			+ SHorizontalBox::Slot()
-			.FillWidth(1.0f)
-			.VAlign(VAlign_Center)
+		+ SHorizontalBox::Slot()
+		.FillWidth(1.0f)
+		.VAlign(VAlign_Center)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot()
+			.AutoHeight()
 			[
-				SNew(SVerticalBox)
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				[
-					SNew(STextBlock)
-					.Text(FText::FromString(Mention->Label))
-					.ColorAndOpacity(Mention->Reference.IsEmpty() ? FSlateColor::UseSubduedForeground() : FSlateColor::UseForeground())
-					.OverflowPolicy(ETextOverflowPolicy::Ellipsis)
-				]
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				[
-					SNew(STextBlock)
-					.Text(FText::FromString(Mention->Detail))
-					.Visibility(Mention->Detail.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible)
-					.TextStyle(FAppStyle::Get(), "SmallText")
-					.ColorAndOpacity(FSlateColor::UseSubduedForeground())
-					.OverflowPolicy(ETextOverflowPolicy::Ellipsis)
-				]
+				SNew(STextBlock)
+				.Text(FText::FromString(Label))
+				.ColorAndOpacity(bDimmed ? FSlateColor::UseSubduedForeground() : FSlateColor::UseForeground())
+				.OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+			]
+			+ SVerticalBox::Slot()
+			.AutoHeight()
+			[
+				SNew(STextBlock)
+				.Text(FText::FromString(Detail))
+				.Visibility(Detail.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible)
+				.TextStyle(FAppStyle::Get(), "SmallText")
+				.ColorAndOpacity(FSlateColor::UseSubduedForeground())
+				.OverflowPolicy(ETextOverflowPolicy::Ellipsis)
 			]
 		];
+}
+
+bool SClaudeInputArea::IsCommandListOpen() const
+{
+	return CommandMenu.IsValid() && CommandMenu->IsOpen() && CommandItems.Num() > 0;
+}
+
+void SClaudeInputArea::UpdateCommandList()
+{
+	if (!CommandMenu.IsValid() || !CommandList.IsValid())
+	{
+		return;
+	}
+
+	CommandItems = FComposerCommands::Suggest(CurrentInputText);
+	if (CommandItems.Num() == 0)
+	{
+		// Not a command (or e.g. "/Game/..."): the text is sent to Claude as usual
+		CloseCommandList();
+		return;
+	}
+
+	CommandList->RequestListRefresh();
+	CommandList->SetSelection(CommandItems[0]);
+	CommandList->RequestScrollIntoView(CommandItems[0]);
+	if (!CommandMenu->IsOpen())
+	{
+		// Keep keyboard focus in the text box so typing keeps filtering
+		CommandMenu->SetIsOpen(true, false);
+	}
+}
+
+void SClaudeInputArea::MoveCommandSelection(int32 Direction)
+{
+	if (CommandItems.Num() == 0)
+	{
+		return;
+	}
+	TArray<TSharedPtr<FComposerCommandSuggestion>> Selected = CommandList->GetSelectedItems();
+	const int32 Current = Selected.Num() > 0 ? CommandItems.IndexOfByKey(Selected[0]) : 0;
+	const int32 Next = (Current + Direction + CommandItems.Num()) % CommandItems.Num();
+	CommandList->SetSelection(CommandItems[Next]);
+	CommandList->RequestScrollIntoView(CommandItems[Next]);
+}
+
+void SClaudeInputArea::AcceptCommand(TSharedPtr<FComposerCommandSuggestion> Suggestion, bool bRun)
+{
+	if (!Suggestion.IsValid())
+	{
+		return;
+	}
+
+	const bool bRunNow = bRun && !Suggestion->RunText.IsEmpty();
+	CloseCommandList();
+	{
+		TGuardValue<bool> Guard(bApplyingCommand, true);
+		SetTextAndMoveCaretToEnd(bRunNow ? Suggestion->RunText : Suggestion->Completion);
+	}
+	OnTextChangedDelegate.ExecuteIfBound(CurrentInputText);
+	SetFocusToInputBox();
+
+	if (bRunNow)
+	{
+		// The chat panel recognizes the command in its send handler
+		OnSend.ExecuteIfBound();
+	}
+	else
+	{
+		// "/modelo " now lists the models
+		UpdateCommandList();
+	}
+}
+
+void SClaudeInputArea::CloseCommandList()
+{
+	if (CommandMenu.IsValid() && CommandMenu->IsOpen())
+	{
+		CommandMenu->SetIsOpen(false);
+	}
+	CommandItems.Reset();
+}
+
+TSharedRef<ITableRow> SClaudeInputArea::GenerateCommandRow(TSharedPtr<FComposerCommandSuggestion> Suggestion, const TSharedRef<STableViewBase>& OwnerTable)
+{
+	const FText TagText = Suggestion->bIsChoice ? LOCTEXT("CommandTagChoice", "Opção") : LOCTEXT("CommandTag", "Comando");
+	const FLinearColor TagColor = Suggestion->bIsChoice
+		? FLinearColor::FromSRGBColor(FColor(110, 170, 255))
+		: ClaudeComposerStyle::Accent;
+
+	return SNew(STableRow<TSharedPtr<FComposerCommandSuggestion>>, OwnerTable)
+		.Padding(FMargin(6.0f, 3.0f))
+		[
+			MakePopupRowContent(TagText, TagColor, Suggestion->Label, Suggestion->Detail, false)
+		];
+}
+
+void SClaudeInputArea::SetTextAndMoveCaretToEnd(const FString& NewText)
+{
+	SetText(NewText);
+	if (InputTextBox.IsValid())
+	{
+		const TArray<FString> Lines = GetInputLines();
+		InputTextBox->GoTo(FTextLocation(Lines.Num() - 1, Lines.Last().Len()));
+	}
 }
 
 void SClaudeInputArea::HandleTextCommitted(const FText& NewText, ETextCommit::Type CommitType)
@@ -1038,6 +1211,7 @@ void SClaudeInputArea::HandleTextCommitted(const FText& NewText, ETextCommit::Ty
 	// We detect IME composition by checking if text changed very recently.
 	if (CommitType == ETextCommit::OnEnter)
 	{
+		FComposerCommandInvocation Command;
 		const double CurrentTime = FPlatformTime::Seconds();
 		const double TimeSinceLastChange = CurrentTime - LastTextChangeTime;
 
@@ -1047,7 +1221,7 @@ void SClaudeInputArea::HandleTextCommitted(const FText& NewText, ETextCommit::Ty
 			// IME composition confirmation - reset timestamp and don't send
 			LastTextChangeTime = 0.0;
 		}
-		else if (!CurrentInputText.IsEmpty() && !bIsWaiting.Get())
+		else if (!CurrentInputText.IsEmpty() && (!bIsWaiting.Get() || FComposerCommands::Parse(CurrentInputText, Command)))
 		{
 			// Normal Enter press - send the message
 			OnSend.ExecuteIfBound();
@@ -1117,11 +1291,7 @@ bool SClaudeInputArea::TryPasteImageFromClipboard()
 		return false;
 	}
 
-	AttachedImagePaths.Add(SavedPath);
-	ThumbnailBrushes.Add(CreateThumbnailBrush(SavedPath));
-	RebuildImagePreviewStrip();
-
-	OnImagesChangedDelegate.ExecuteIfBound(AttachedImagePaths);
+	AddAttachedImage(SavedPath);
 	return true;
 }
 
@@ -1249,13 +1419,43 @@ bool SClaudeInputArea::AttachImageFromFile(const FString& SourcePath)
 		return false;
 	}
 
+	AddAttachedImage(SavedPath);
+
+	UE_LOG(LogUnrealClaude, Log, TEXT("Attached image from disk: %s -> %s (%d bytes)"), *SourcePath, *SavedPath, PngData.Num());
+	return true;
+}
+
+bool SClaudeInputArea::AttachViewportCapture()
+{
+	using namespace UnrealClaudeConstants::ClipboardImage;
+
+	if (AttachedImagePaths.Num() >= MaxImagesPerMessage)
+	{
+		ShowComposerNotification(FText::Format(LOCTEXT("TooManyImages", "Limite de {0} imagens por mensagem."), FText::AsNumber(MaxImagesPerMessage)));
+		return false;
+	}
+
+	const FString ScreenshotDir = FClipboardImageUtils::GetScreenshotDirectory();
+	FClipboardImageUtils::CleanupOldScreenshots(ScreenshotDir, MaxScreenshotAgeSeconds);
+
+	FString SavedPath, Error;
+	if (!FClipboardImageUtils::CaptureViewportToFile(SavedPath, ScreenshotDir, Error))
+	{
+		ShowComposerNotification(FText::FromString(Error));
+		return false;
+	}
+
+	AddAttachedImage(SavedPath);
+	SetFocusToInputBox();
+	return true;
+}
+
+void SClaudeInputArea::AddAttachedImage(const FString& SavedPath)
+{
 	AttachedImagePaths.Add(SavedPath);
 	ThumbnailBrushes.Add(CreateThumbnailBrush(SavedPath));
 	RebuildImagePreviewStrip();
 	OnImagesChangedDelegate.ExecuteIfBound(AttachedImagePaths);
-
-	UE_LOG(LogUnrealClaude, Log, TEXT("Attached image from disk: %s -> %s (%d bytes)"), *SourcePath, *SavedPath, PngData.Num());
-	return true;
 }
 
 FReply SClaudeInputArea::HandleRemoveImageClicked(int32 Index)

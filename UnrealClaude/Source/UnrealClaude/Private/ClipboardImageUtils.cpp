@@ -10,6 +10,8 @@
 #include "Misc/DateTime.h"
 #include "IImageWrapperModule.h"
 #include "IImageWrapper.h"
+#include "Editor.h"
+#include "UnrealClient.h"
 
 #if PLATFORM_WINDOWS
 #include "Windows/AllowWindowsPlatformTypes.h"
@@ -337,6 +339,9 @@ void FClipboardImageUtils::CleanupOldScreenshots(const FString& Directory, doubl
 
 	TArray<FString> Files;
 	IFileManager::Get().FindFiles(Files, *FPaths::Combine(Directory, TEXT("clipboard_*.png")), true, false);
+	TArray<FString> ViewportFiles;
+	IFileManager::Get().FindFiles(ViewportFiles, *FPaths::Combine(Directory, TEXT("viewport_*.png")), true, false);
+	Files.Append(ViewportFiles);
 
 	int32 DeletedCount = 0;
 	for (const FString& FileName : Files)
@@ -355,4 +360,94 @@ void FClipboardImageUtils::CleanupOldScreenshots(const FString& Directory, doubl
 	{
 		UE_LOG(LogUnrealClaude, Log, TEXT("Cleaned up %d old clipboard screenshots from %s"), DeletedCount, *Directory);
 	}
+}
+
+void FClipboardImageUtils::ResizePixels(const TArray<FColor>& InPixels, int32 InWidth, int32 InHeight,
+	TArray<FColor>& OutPixels, int32 OutWidth, int32 OutHeight)
+{
+	OutPixels.SetNumUninitialized(OutWidth * OutHeight);
+
+	const float ScaleX = static_cast<float>(InWidth) / OutWidth;
+	const float ScaleY = static_cast<float>(InHeight) / OutHeight;
+
+	for (int32 Y = 0; Y < OutHeight; ++Y)
+	{
+		for (int32 X = 0; X < OutWidth; ++X)
+		{
+			const int32 SrcX = FMath::Clamp(static_cast<int32>(X * ScaleX), 0, InWidth - 1);
+			const int32 SrcY = FMath::Clamp(static_cast<int32>(Y * ScaleY), 0, InHeight - 1);
+			OutPixels[Y * OutWidth + X] = InPixels[SrcY * InWidth + SrcX];
+		}
+	}
+}
+
+bool FClipboardImageUtils::CaptureViewportToFile(FString& OutFilePath, const FString& SaveDirectory, FString& OutError)
+{
+	// Same viewport choice as the capture_viewport tool: PIE when running, else the active level viewport
+	FViewport* Viewport = GEditor ? GEditor->GetPIEViewport() : nullptr;
+	if (!Viewport && GEditor)
+	{
+		Viewport = GEditor->GetActiveViewport();
+	}
+	if (!Viewport)
+	{
+		OutError = TEXT("Nenhum viewport disponível. Abra um nível ou inicie o PIE.");
+		return false;
+	}
+
+	const FIntPoint Size = Viewport->GetSizeXY();
+	TArray<FColor> Pixels;
+	if (Size.X <= 0 || Size.Y <= 0 || !Viewport->ReadPixels(Pixels) || Pixels.Num() != Size.X * Size.Y)
+	{
+		OutError = TEXT("Não foi possível ler os pixels do viewport.");
+		return false;
+	}
+
+	// Bigger images are downscaled by the API anyway; this also keeps the PNG under the size limit
+	constexpr int32 MaxEdge = 1568;
+	const float Scale = FMath::Min(1.0f, static_cast<float>(MaxEdge) / FMath::Max(Size.X, Size.Y));
+	const int32 Width = FMath::Max(1, FMath::RoundToInt(Size.X * Scale));
+	const int32 Height = FMath::Max(1, FMath::RoundToInt(Size.Y * Scale));
+	TArray<FColor> Resized;
+	if (Width != Size.X || Height != Size.Y)
+	{
+		ResizePixels(Pixels, Size.X, Size.Y, Resized, Width, Height);
+	}
+	else
+	{
+		Resized = MoveTemp(Pixels);
+	}
+
+	// The scene's alpha channel isn't coverage; left as is, parts of the PNG come out transparent
+	for (FColor& Pixel : Resized)
+	{
+		Pixel.A = 255;
+	}
+
+	IImageWrapperModule& ImageWrapperModule = FModuleManager::LoadModuleChecked<IImageWrapperModule>(TEXT("ImageWrapper"));
+	TSharedPtr<IImageWrapper> ImageWrapper = ImageWrapperModule.CreateImageWrapper(EImageFormat::PNG);
+	if (!ImageWrapper.IsValid()
+		|| !ImageWrapper->SetRaw(Resized.GetData(), Resized.Num() * sizeof(FColor), Width, Height, ERGBFormat::BGRA, 8))
+	{
+		OutError = TEXT("Não foi possível converter a captura para PNG.");
+		return false;
+	}
+	const TArray64<uint8>& PngData = ImageWrapper->GetCompressed();
+	if (PngData.Num() == 0 || PngData.Num() > UnrealClaudeConstants::ClipboardImage::MaxImageFileSize)
+	{
+		OutError = TEXT("A captura do viewport ficou grande demais para enviar.");
+		return false;
+	}
+
+	const FDateTime Now = FDateTime::Now();
+	OutFilePath = FPaths::Combine(SaveDirectory, FString::Printf(TEXT("viewport_%04d%02d%02d_%02d%02d%02d_%03d.png"),
+		Now.GetYear(), Now.GetMonth(), Now.GetDay(), Now.GetHour(), Now.GetMinute(), Now.GetSecond(), Now.GetMillisecond()));
+	if (!FFileHelper::SaveArrayToFile(PngData, *OutFilePath))
+	{
+		OutError = TEXT("Não foi possível salvar a captura do viewport.");
+		return false;
+	}
+
+	UE_LOG(LogUnrealClaude, Log, TEXT("Captured viewport for the composer: %dx%d -> %s (%lld bytes)"), Width, Height, *OutFilePath, PngData.Num());
+	return true;
 }

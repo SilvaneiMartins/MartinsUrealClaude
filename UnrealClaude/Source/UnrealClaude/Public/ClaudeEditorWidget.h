@@ -14,6 +14,7 @@ class SClaudeInputArea;
 class SExpandableArea;
 class SMarkdownWidget;
 class STextBlock;
+struct FComposerCommandInvocation;
 
 /**
  * Helper widget that wraps a scroll box and provides right-click drag scrolling
@@ -151,9 +152,12 @@ private:
 	/** Add streaming response (appends to last assistant message) */
 	void AppendToLastResponse(const FString& Text);
 	
-	/** Send the current input to Claude */
+	/** Send the current input to Claude (or run it, when it is a "/" command) */
 	void SendMessage();
-	
+
+	/** Run a "/" command typed in the composer; the command line is consumed like a sent prompt */
+	void RunCommand(const FComposerCommandInvocation& Command);
+
 	/** Clear chat history */
 	void ClearChat();
 

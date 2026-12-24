@@ -10,31 +10,13 @@
 #include "Misc/Base64.h"
 #include "UnrealClient.h"
 #include "Slate/SceneViewport.h"
+#include "ClipboardImageUtils.h"
 
 namespace
 {
 	constexpr int32 TargetWidth = 1024;
 	constexpr int32 TargetHeight = 576;
 	constexpr int32 JPEGQuality = 70;
-
-	void ResizePixels(const TArray<FColor>& InPixels, int32 InWidth, int32 InHeight,
-		TArray<FColor>& OutPixels, int32 OutWidth, int32 OutHeight)
-	{
-		OutPixels.SetNumUninitialized(OutWidth * OutHeight);
-
-		const float ScaleX = static_cast<float>(InWidth) / OutWidth;
-		const float ScaleY = static_cast<float>(InHeight) / OutHeight;
-
-		for (int32 Y = 0; Y < OutHeight; ++Y)
-		{
-			for (int32 X = 0; X < OutWidth; ++X)
-			{
-				const int32 SrcX = FMath::Clamp(static_cast<int32>(X * ScaleX), 0, InWidth - 1);
-				const int32 SrcY = FMath::Clamp(static_cast<int32>(Y * ScaleY), 0, InHeight - 1);
-				OutPixels[Y * OutWidth + X] = InPixels[SrcY * InWidth + SrcX];
-			}
-		}
-	}
 }
 
 FMCPToolResult FMCPTool_CaptureViewport::Execute(const TSharedRef<FJsonObject>& Params)
@@ -78,7 +60,7 @@ FMCPToolResult FMCPTool_CaptureViewport::Execute(const TSharedRef<FJsonObject>& 
 	}
 
 	TArray<FColor> ResizedPixels;
-	ResizePixels(Pixels, ViewportSize.X, ViewportSize.Y, ResizedPixels, TargetWidth, TargetHeight);
+	FClipboardImageUtils::ResizePixels(Pixels, ViewportSize.X, ViewportSize.Y, ResizedPixels, TargetWidth, TargetHeight);
 
 	IImageWrapperModule& ImageWrapperModule = FModuleManager::LoadModuleChecked<IImageWrapperModule>("ImageWrapper");
 	TSharedPtr<IImageWrapper> ImageWrapper = ImageWrapperModule.CreateImageWrapper(EImageFormat::JPEG);

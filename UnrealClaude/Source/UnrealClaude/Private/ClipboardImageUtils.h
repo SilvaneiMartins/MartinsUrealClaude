@@ -22,7 +22,17 @@ public:
 	 */
 	static bool SaveClipboardImageToFile(FString& OutFilePath, const FString& SaveDirectory);
 
-	/** Delete old clipboard_*.png files beyond the max age */
+	/**
+	 * Save the PIE viewport (or the active level viewport) as a PNG, downscaled to at most 1568px.
+	 * @param OutError - Message for the user when it fails
+	 */
+	static bool CaptureViewportToFile(FString& OutFilePath, const FString& SaveDirectory, FString& OutError);
+
+	/** Nearest-neighbor resize of BGRA pixels */
+	static void ResizePixels(const TArray<FColor>& InPixels, int32 InWidth, int32 InHeight,
+		TArray<FColor>& OutPixels, int32 OutWidth, int32 OutHeight);
+
+	/** Delete old clipboard_*.png and viewport_*.png files beyond the max age */
 	static void CleanupOldScreenshots(const FString& Directory, double MaxAgeSeconds);
 
 	/** Get the default screenshot save directory (Saved/UnrealClaude/screenshots/) */
