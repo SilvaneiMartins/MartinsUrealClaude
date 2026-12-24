@@ -228,6 +228,14 @@ Exemplos de pedidos que funcionam bem com o contexto do editor:
 - "O editor travou. Analise o último crash em Saved/Crashes."
 - "Compile o projeto com o Build.bat e me diga o que está quebrado." Esse demora alguns minutos, e o editor precisa estar fechado se for compilar o módulo do jogo.
 
+### O que vai junto com a mensagem
+
+Acima do texto, a linha de chips mostra o contexto da próxima mensagem. Passe o mouse sobre um chip para ver o que ele envia:
+
+- **Unreal Engine** e **Projeto** vão com todas as mensagens: o prompt de boas práticas do Unreal e um resumo do projeto. O **×** desliga o chip, que vira **+ Unreal Engine** / **+ Projeto** para religar. O mesmo ajuste está em **Opções → Contexto**, e a escolha fica salva para o projeto.
+- **Seleção**, **Log**, **Blueprint** e os erros do Live Coding/PIE são anexos só da próxima mensagem. O **×** remove o anexo.
+- As imagens aparecem como miniaturas logo acima, com o seu próprio **X**.
+
 ### Usar a seleção do editor como contexto
 
 Selecione atores no nível e/ou assets no Content Browser e clique em **Usar seleção** na caixa de mensagem. Um chip como `Seleção: 3 atores, 1 asset` aparece acima do texto. Passe o mouse sobre ele para ver exatamente o que será enviado, ou clique em `×` para descartar. Na próxima mensagem, o Claude recebe o nome, a classe, o transform, a pasta e os componentes de cada ator, além do caminho e do tipo de cada asset. Assim você pode escrever coisas como "alinhe estes atores no eixo X".

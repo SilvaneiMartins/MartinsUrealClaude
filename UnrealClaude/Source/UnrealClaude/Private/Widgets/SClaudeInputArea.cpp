@@ -33,6 +33,8 @@
 #include "IImageWrapper.h"
 #include "ClaudeLogCapture.h"
 #include "OpenBlueprintContext.h"
+#include "ClaudeSubsystem.h"
+#include "ProjectContext.h"
 #include "Engine/Blueprint.h"
 #include "Input/DragAndDrop.h"
 #include "DragAndDrop/AssetDragDropOp.h"
@@ -107,6 +109,10 @@ static void ShowComposerNotification(const FText& Message);
 void SClaudeInputArea::Construct(const FArguments& InArgs)
 {
 	bIsWaiting = InArgs._bIsWaiting;
+	bEngineContext = InArgs._bEngineContext;
+	bProjectContext = InArgs._bProjectContext;
+	OnEngineContextChanged = InArgs._OnEngineContextChanged;
+	OnProjectContextChanged = InArgs._OnProjectContextChanged;
 	OnSend = InArgs._OnSend;
 	OnCancel = InArgs._OnCancel;
 	OnTextChangedDelegate = InArgs._OnTextChanged;
@@ -373,6 +379,9 @@ void SClaudeInputArea::Construct(const FArguments& InArgs)
 
 	RegisterActiveTimer(0.1f, FWidgetActiveTimerDelegate::CreateSP(this, &SClaudeInputArea::SyncSendButtonStyle));
 	RegisterActiveTimer(1.0f, FWidgetActiveTimerDelegate::CreateSP(this, &SClaudeInputArea::PollOpenBlueprint));
+
+	// Standing context chips (Unreal Engine, Projeto) show from the start
+	RebuildContextChips();
 }
 
 EActiveTimerReturnType SClaudeInputArea::SyncSendButtonStyle(double InCurrentTime, float InDeltaTime)
@@ -458,7 +467,35 @@ void SClaudeInputArea::RebuildContextChips()
 	{
 		return Item.Key == FOpenBlueprintContext::MakeContextKey(Suggested);
 	});
-	ContextChips->SetVisibility(ContextItems.Num() > 0 || bOfferBlueprint ? EVisibility::Visible : EVisibility::Collapsed);
+	// Always shown: the standing context chips tell what goes with every message
+	ContextChips->SetVisibility(EVisibility::Visible);
+
+	ContextChips->AddSlot()
+	[
+		MakeStandingContextChip(
+			LOCTEXT("EngineContextChip", "Unreal Engine"),
+			TAttribute<FText>::CreateLambda([]()
+			{
+				return FText::Format(LOCTEXT("EngineContextChipTip", "Prompt de sistema com boas práticas do Unreal Engine e as ferramentas MCP do editor ({0} caracteres). Vai junto com todas as mensagens."),
+					FText::AsNumber(FClaudeCodeSubsystem::Get().GetEngineSystemPrompt().Len()));
+			}),
+			bEngineContext,
+			OnEngineContextChanged)
+	];
+
+	ContextChips->AddSlot()
+	[
+		MakeStandingContextChip(
+			LOCTEXT("ProjectContextChip", "Projeto"),
+			TAttribute<FText>::CreateLambda([]()
+			{
+				const FString Summary = FProjectContextManager::Get().GetContextSummary();
+				return FText::Format(LOCTEXT("ProjectContextChipTip", "Resumo do projeto, enviado com todas as mensagens:\n{0}\n\nO Claude pode pedir a lista completa de classes, arquivos e atores com a ferramenta unreal_get_project_context."),
+					Summary.IsEmpty() ? LOCTEXT("ProjectContextEmpty", "(ainda não coletado; use Opções → Atualizar contexto do projeto)") : FText::FromString(Summary));
+			}),
+			bProjectContext,
+			OnProjectContextChanged)
+	];
 
 	for (const FComposerContextItem& Item : ContextItems)
 	{
@@ -532,6 +569,80 @@ void SClaudeInputArea::RebuildContextChips()
 			]
 		];
 	}
+}
+
+TSharedRef<SWidget> SClaudeInputArea::MakeStandingContextChip(const FText& Label, TAttribute<FText> Tooltip, TAttribute<bool> Enabled, FOnContextToggled OnToggled)
+{
+	return SNew(SHorizontalBox)
+
+		// Enabled: same look as the attached-context chips
+		+ SHorizontalBox::Slot()
+		.AutoWidth()
+		[
+			SNew(SBorder)
+			.BorderImage(&ClaudeComposerStyle::ChipBrush())
+			.Padding(FMargin(8.0f, 2.0f, 2.0f, 2.0f))
+			.ToolTipText(Tooltip)
+			.Visibility_Lambda([Enabled]() { return Enabled.Get() ? EVisibility::Visible : EVisibility::Collapsed; })
+			[
+				SNew(SHorizontalBox)
+
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				.VAlign(VAlign_Center)
+				[
+					SNew(STextBlock)
+					.Text(Label)
+					.TextStyle(FAppStyle::Get(), "SmallText")
+					.ColorAndOpacity(FSlateColor(FLinearColor(0.85f, 0.85f, 0.9f)))
+				]
+
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				.VAlign(VAlign_Center)
+				.Padding(4.0f, 0.0f, 0.0f, 0.0f)
+				[
+					SNew(SButton)
+					.ButtonStyle(FAppStyle::Get(), "SimpleButton")
+					.ContentPadding(FMargin(4.0f, 0.0f))
+					.IsFocusable(false)
+					.ToolTipText(FText::Format(LOCTEXT("DisableStandingContextTip", "Não enviar \"{0}\" nas próximas mensagens"), Label))
+					.OnClicked_Lambda([OnToggled]()
+					{
+						OnToggled.ExecuteIfBound(false);
+						return FReply::Handled();
+					})
+					[
+						SNew(STextBlock)
+						.Text(LOCTEXT("RemoveContext", "×"))
+						.ColorAndOpacity(FSlateColor(FLinearColor(0.8f, 0.8f, 0.85f)))
+					]
+				]
+			]
+		]
+
+		// Disabled: dim button to switch it back on
+		+ SHorizontalBox::Slot()
+		.AutoWidth()
+		[
+			SNew(SButton)
+			.ButtonStyle(FAppStyle::Get(), "SimpleButton")
+			.ContentPadding(FMargin(8.0f, 2.0f))
+			.IsFocusable(false)
+			.Visibility_Lambda([Enabled]() { return Enabled.Get() ? EVisibility::Collapsed : EVisibility::Visible; })
+			.ToolTipText(FText::Format(LOCTEXT("EnableStandingContextTip", "Voltar a enviar \"{0}\" com as mensagens"), Label))
+			.OnClicked_Lambda([OnToggled]()
+			{
+				OnToggled.ExecuteIfBound(true);
+				return FReply::Handled();
+			})
+			[
+				SNew(STextBlock)
+				.Text(FText::Format(LOCTEXT("EnableStandingContext", "+ {0}"), Label))
+				.TextStyle(FAppStyle::Get(), "SmallText")
+				.ColorAndOpacity(FSlateColor(FLinearColor(0.5f, 0.5f, 0.55f)))
+			]
+		];
 }
 
 void SClaudeInputArea::AttachBlueprint(UBlueprint* Blueprint)

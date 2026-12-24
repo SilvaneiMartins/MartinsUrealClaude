@@ -37,6 +37,7 @@ struct FComposerContextItem
 DECLARE_DELEGATE(FOnInputAction)
 DECLARE_DELEGATE_OneParam(FOnTextChangedEvent, const FString&)
 DECLARE_DELEGATE_OneParam(FOnImagesChanged, const TArray<FString>&)
+DECLARE_DELEGATE_OneParam(FOnContextToggled, bool)
 
 /**
  * Input area widget for Claude Editor
@@ -48,8 +49,15 @@ class SClaudeInputArea : public SCompoundWidget
 public:
 	SLATE_BEGIN_ARGS(SClaudeInputArea)
 		: _bIsWaiting(false)
+		, _bEngineContext(true)
+		, _bProjectContext(true)
 	{}
 		SLATE_ATTRIBUTE(bool, bIsWaiting)
+		/** Standing context sent with every message, shown as chips that can be switched off and on */
+		SLATE_ATTRIBUTE(bool, bEngineContext)
+		SLATE_ATTRIBUTE(bool, bProjectContext)
+		SLATE_EVENT(FOnContextToggled, OnEngineContextChanged)
+		SLATE_EVENT(FOnContextToggled, OnProjectContextChanged)
 		SLATE_EVENT(FOnInputAction, OnSend)
 		SLATE_EVENT(FOnInputAction, OnCancel)
 		SLATE_EVENT(FOnTextChangedEvent, OnTextChanged)
@@ -205,6 +213,12 @@ private:
 	/** Rebuild the chip row from ContextItems (plus the "+ Incluir BP_Xyz" suggestion) */
 	void RebuildContextChips();
 
+	/**
+	 * Chip for standing context: "Label ×" while enabled, a dim "+ Label" while disabled.
+	 * Reads Enabled every frame, so toggling from the options menu needs no rebuild.
+	 */
+	TSharedRef<SWidget> MakeStandingContextChip(const FText& Label, TAttribute<FText> Tooltip, TAttribute<bool> Enabled, FOnContextToggled OnToggled);
+
 	/** Attach the summary of this Blueprint as a chip */
 	void AttachBlueprint(UBlueprint* Blueprint);
 
@@ -308,6 +322,10 @@ private:
 	bool bApplyingCommand = false;
 
 	TAttribute<bool> bIsWaiting;
+	TAttribute<bool> bEngineContext;
+	TAttribute<bool> bProjectContext;
+	FOnContextToggled OnEngineContextChanged;
+	FOnContextToggled OnProjectContextChanged;
 	FOnInputAction OnSend;
 	FOnInputAction OnCancel;
 	FOnTextChangedEvent OnTextChangedDelegate;

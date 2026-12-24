@@ -145,6 +145,10 @@ private:
 	void LoadPreferences();
 	void SavePreferences() const;
 
+	/** Turn the engine / project system context on or off (chips and options menu) and save the choice */
+	void SetEngineContext(bool bEnabled);
+	void SetProjectContext(bool bEnabled);
+
 	/** Grow or shrink Claude's text by Steps (0.1 each) and redraw the chat */
 	void ChangeFontScale(int32 Steps);
 

@@ -512,6 +512,8 @@ void SClaudeEditorWidget::LoadPreferences()
 	{
 		GConfig->GetString(TEXT("UnrealClaude.Chat"), TEXT("Model"), SelectedModel, GEditorPerProjectIni);
 		GConfig->GetString(TEXT("UnrealClaude.Chat"), TEXT("Effort"), SelectedEffort, GEditorPerProjectIni);
+		GConfig->GetBool(TEXT("UnrealClaude.Chat"), TEXT("IncludeEngineContext"), bIncludeEngineContext, GEditorPerProjectIni);
+		GConfig->GetBool(TEXT("UnrealClaude.Chat"), TEXT("IncludeProjectContext"), bIncludeProjectContext, GEditorPerProjectIni);
 	}
 
 	// A bit larger than the editor's 10pt by default: chat replies are long reads
@@ -529,9 +531,23 @@ void SClaudeEditorWidget::SavePreferences() const
 	{
 		GConfig->SetString(TEXT("UnrealClaude.Chat"), TEXT("Model"), *SelectedModel, GEditorPerProjectIni);
 		GConfig->SetString(TEXT("UnrealClaude.Chat"), TEXT("Effort"), *SelectedEffort, GEditorPerProjectIni);
+		GConfig->SetBool(TEXT("UnrealClaude.Chat"), TEXT("IncludeEngineContext"), bIncludeEngineContext, GEditorPerProjectIni);
+		GConfig->SetBool(TEXT("UnrealClaude.Chat"), TEXT("IncludeProjectContext"), bIncludeProjectContext, GEditorPerProjectIni);
 		GConfig->SetFloat(TEXT("UnrealClaude.Chat"), TEXT("FontScale"), SMarkdownWidget::GetFontScale(), GEditorPerProjectIni);
 		GConfig->Flush(false, GEditorPerProjectIni);
 	}
+}
+
+void SClaudeEditorWidget::SetEngineContext(bool bEnabled)
+{
+	bIncludeEngineContext = bEnabled;
+	SavePreferences();
+}
+
+void SClaudeEditorWidget::SetProjectContext(bool bEnabled)
+{
+	bIncludeProjectContext = bEnabled;
+	SavePreferences();
 }
 
 void SClaudeEditorWidget::ChangeFontScale(int32 Steps)
@@ -701,8 +717,8 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildToolbar()
 		.bFontButtonsEnabled_Lambda([this]() { return !bIsWaitingForResponse; })
 		.OnFontSmaller_Lambda([this]() { ChangeFontScale(-1); })
 		.OnFontLarger_Lambda([this]() { ChangeFontScale(1); })
-		.OnEngineContextChanged_Lambda([this](bool bEnabled) { bIncludeEngineContext = bEnabled; })
-		.OnProjectContextChanged_Lambda([this](bool bEnabled) { bIncludeProjectContext = bEnabled; })
+		.OnEngineContextChanged_Lambda([this](bool bEnabled) { SetEngineContext(bEnabled); })
+		.OnProjectContextChanged_Lambda([this](bool bEnabled) { SetProjectContext(bEnabled); })
 		.OnSelectionModeChanged_Lambda([this](bool bEnabled) {
 				bSelectionMode = bEnabled;
 				// Force re-evaluation of dynamic _Lambda attributes that depend on bSelectionMode
@@ -755,6 +771,10 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildInputArea()
 
 	SAssignNew(InputArea, SClaudeInputArea)
 		.bIsWaiting_Lambda([this]() { return bIsWaitingForResponse; })
+		.bEngineContext_Lambda([this]() { return bIncludeEngineContext; })
+		.bProjectContext_Lambda([this]() { return bIncludeProjectContext; })
+		.OnEngineContextChanged_Lambda([this](bool bEnabled) { SetEngineContext(bEnabled); })
+		.OnProjectContextChanged_Lambda([this](bool bEnabled) { SetProjectContext(bEnabled); })
 		.OnSend_Lambda([this]() { SendMessage(); })
 		.OnCancel_Lambda([this]() { CancelRequest(); })
 		.OnTextChanged_Lambda([this](const FString& Text) { CurrentInputText = Text; })
