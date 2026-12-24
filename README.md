@@ -408,6 +408,7 @@ O plugin inclui um servidor do Model Context Protocol (MCP) com mais de 20 ferra
 - **Interface (UMG)** — cria Widget Blueprints e monta a hierarquia do designer (veja abaixo).
 - **Dados** — cria e edita Data Tables e Data Assets de qualquer struct ou classe (veja abaixo).
 - **Niagara** — cria sistemas de efeitos a partir de templates e ajusta os parâmetros expostos (veja abaixo).
+- **Live Coding** — compila o C++ do projeto com o editor aberto e devolve os erros do compilador (veja abaixo).
 - **Utilitários** — oferece comandos de console, Output Log, captura da viewport e execução de scripts.
 - **Fila de tarefas assíncronas** — executa em segundo plano operações demoradas.
 
@@ -453,6 +454,12 @@ A ferramenta `niagara` (domínio `niagara` do roteador `unreal_ue`) cobre o cami
 | `spawn_system` | Coloca um ator Niagara com o sistema numa posição do nível. |
 
 Os parâmetros aceitos são `float`, `int`, `bool`, vetores de 2 a 4 componentes, posição, cor (`{r,g,b,a}` ou `"#RRGGBB"`) e referência a asset. Data interfaces e a edição dos emissores e módulos ficam de fora: para isso, abra o sistema no editor do Niagara. A ferramenta exige o plugin Niagara, que já vem ativo por padrão no UE 5.
+
+#### Live Coding
+
+A ferramenta `live_coding` faz o mesmo que **Ctrl+Alt+F11**: compila o C++ do projeto e aplica o resultado no editor aberto. Depois de editar arquivos `.cpp`, o Claude a chama sozinho e lê o resultado. Se a compilação falhar, ele recebe os erros do compilador, tirados do log do UnrealBuildTool, corrige o código e compila de novo. Nessas compilações não aparece a notificação **Pedir ajuda ao Claude**, porque os erros já chegam para ele.
+
+A operação `status` informa se o Live Coding está disponível, ligado ou compilando. Mudanças na estrutura das classes ou nas macros de reflexão (novo `UPROPERTY`, `UFUNCTION`, `UCLASS`, construtores) não funcionam pelo Live Coding. Nesses casos o Claude pede que você feche o editor e compile pela IDE. A ferramenta só existe no editor para Windows e fica bloqueada no modo somente leitura.
 
 Para consultar a documentação completa das ferramentas MCP, incluindo parâmetros, exemplos e detalhes da API, acesse o repositório da [ponte MCP do UnrealClaude](https://github.com/SilvaneiMartins/ue5-mcp-bridge-martins).
 
@@ -581,7 +588,7 @@ Os testes verificam a ponte sem exigir que o Unreal Editor esteja em execução.
 
 ### Testes de automação do plugin
 
-O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o resumo do Blueprint aberto (`UnrealClaude.Composer.OpenBlueprint`), o modo somente leitura (`UnrealClaude.ReadOnlyMode`), a prévia de diff (`UnrealClaude.FileDiff`), a ferramenta de Widget Blueprints (`UnrealClaude.MCP.Tools.Widget`), a de Data Tables e Data Assets (`UnrealClaude.MCP.Tools.Data`), a de Niagara (`UnrealClaude.MCP.Tools.Niagara`), o histórico e a exportação da conversa (`UnrealClaude.Session`), os blocos de código do Markdown (`UnrealClaude.Markdown.CodeBlocks`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
+O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o resumo do Blueprint aberto (`UnrealClaude.Composer.OpenBlueprint`), o modo somente leitura (`UnrealClaude.ReadOnlyMode`), a prévia de diff (`UnrealClaude.FileDiff`), a ferramenta de Widget Blueprints (`UnrealClaude.MCP.Tools.Widget`), a de Data Tables e Data Assets (`UnrealClaude.MCP.Tools.Data`), a de Niagara (`UnrealClaude.MCP.Tools.Niagara`), a de Live Coding (`UnrealClaude.MCP.Tools.LiveCoding`), o histórico e a exportação da conversa (`UnrealClaude.Session`), os blocos de código do Markdown (`UnrealClaude.Markdown.CodeBlocks`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
 
 No editor, abra **Tools → Session Frontend → Automation** e filtre por `UnrealClaude`. Para rodar sem abrir janela, com o editor fechado:
 

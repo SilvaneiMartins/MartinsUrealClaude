@@ -248,30 +248,28 @@ bool FScriptExecutionManager::TriggerLiveCodingCompile(FString& OutErrorLog)
 	FLiveCodingOutputCapture OutputCapture;
 	GLog->AddOutputDevice(&OutputCapture);
 
-	LiveCoding->Compile(ELiveCodingCompileFlags::None, nullptr);
-
-	// LiveCoding compiles asynchronously; poll IsCompiling until done or timeout
-	float WaitTime = 0.0f;
-	const float MaxWait = 60.0f;
-	const float PollInterval = 0.5f;
-
-	while (LiveCoding->IsCompiling() && WaitTime < MaxWait)
-	{
-		FPlatformProcess::Sleep(PollInterval);
-		WaitTime += PollInterval;
-	}
+	// WaitForCompletion runs Live Coding's sync point while waiting; just sleeping here never sees the compile end
+	ELiveCodingCompileResult CompileResult = ELiveCodingCompileResult::Failure;
+	LiveCoding->Compile(ELiveCodingCompileFlags::WaitForCompletion, &CompileResult);
 
 	GLog->RemoveOutputDevice(&OutputCapture);
 
-	if (WaitTime >= MaxWait)
+	if (CompileResult == ELiveCodingCompileResult::CompileStillActive || CompileResult == ELiveCodingCompileResult::NotStarted
+		|| CompileResult == ELiveCodingCompileResult::Cancelled)
 	{
-		OutErrorLog = TEXT("Live Coding compilation timed out (60s)");
+		OutErrorLog = CompileResult == ELiveCodingCompileResult::Cancelled ? TEXT("Live Coding compilation was cancelled")
+			: CompileResult == ELiveCodingCompileResult::NotStarted ? TEXT("Live Coding could not start")
+			: TEXT("Another Live Coding compile is still running");
 		return false;
 	}
 
-	if (OutputCapture.bHasErrors)
+	if (OutputCapture.bHasErrors || CompileResult == ELiveCodingCompileResult::Failure)
 	{
 		OutErrorLog = OutputCapture.GetErrorSummary();
+		if (OutErrorLog.IsEmpty())
+		{
+			OutErrorLog = TEXT("Live Coding compilation failed (see the Live Coding window for the compiler output)");
+		}
 		UE_LOG(LogUnrealClaude, Error, TEXT("Live Coding compilation failed:\n%s"), *OutErrorLog);
 		return false;
 	}

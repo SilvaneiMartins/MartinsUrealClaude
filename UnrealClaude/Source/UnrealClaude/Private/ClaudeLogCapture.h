@@ -60,6 +60,15 @@ public:
 	/** Same, for a failed Live Coding compile: Live Coding lines since the compile started plus compiler errors from the UBT log */
 	FLogErrorContext BuildLiveCodingContext() const;
 
+	/**
+	 * Marks a compile started by the live_coding tool. Claude already gets the errors in the tool result,
+	 * so the error watcher skips its "ask Claude for help" notification for it.
+	 */
+	void SetToolCompileActive(bool bActive);
+
+	/** True during a tool compile and for a few seconds after it (the failure notice arrives on a later tick) */
+	bool IsToolCompile() const;
+
 	/** Fired on the game thread when Live Coding reports a failed compile */
 	DECLARE_MULTICAST_DELEGATE(FOnLiveCodingFailed);
 	FOnLiveCodingFailed OnLiveCodingFailed;
@@ -78,4 +87,7 @@ private:
 	/** Seq / time of the last "Starting Live Coding compile." line */
 	uint64 LiveCodingStartSeq = 0;
 	FDateTime LiveCodingStartTime;
+
+	bool bToolCompileActive = false;
+	FDateTime ToolCompileEndTime;
 };

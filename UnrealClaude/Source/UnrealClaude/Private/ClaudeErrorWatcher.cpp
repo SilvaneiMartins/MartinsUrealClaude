@@ -74,7 +74,7 @@ void FClaudeErrorWatcher::ReportPIEProblems()
 void FClaudeErrorWatcher::HandleLiveCodingFailed()
 {
 	const UUnrealClaudeSettings* Settings = GetDefault<UUnrealClaudeSettings>();
-	if (Settings && !Settings->bOfferHelpOnLiveCodingErrors)
+	if ((Settings && !Settings->bOfferHelpOnLiveCodingErrors) || FClaudeLogCapture::Get().IsToolCompile())
 	{
 		return;
 	}

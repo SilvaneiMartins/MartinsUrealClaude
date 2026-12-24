@@ -180,6 +180,22 @@ void FClaudeLogCapture::Serialize(const TCHAR* V, ELogVerbosity::Type Verbosity,
 	}
 }
 
+void FClaudeLogCapture::SetToolCompileActive(bool bActive)
+{
+	FScopeLock ScopeLock(&Lock);
+	bToolCompileActive = bActive;
+	if (!bActive)
+	{
+		ToolCompileEndTime = FDateTime::UtcNow();
+	}
+}
+
+bool FClaudeLogCapture::IsToolCompile() const
+{
+	FScopeLock ScopeLock(&Lock);
+	return bToolCompileActive || (ToolCompileEndTime.GetTicks() > 0 && FDateTime::UtcNow() - ToolCompileEndTime < FTimespan::FromSeconds(5));
+}
+
 uint64 FClaudeLogCapture::GetNextSeq() const
 {
 	FScopeLock ScopeLock(&Lock);

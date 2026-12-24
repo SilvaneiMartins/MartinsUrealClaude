@@ -57,6 +57,9 @@ TOOL USAGE GUIDELINES:
   * enhanced_input - Input action and mapping context management
   * character, character_data - Character and movement configuration
   * material - Material and material instance operations
+  * widget, data, niagara - Widget Blueprints (UMG), Data Tables / Data Assets, Niagara systems
+  * live_coding - Compile C++ with Live Coding. After editing and saving .cpp files, run it and fix any errors it returns
+    (changes to class layout or reflection macros need a full build with the editor closed: tell the user)
   * task_submit, task_status, task_result, task_list, task_cancel - Async task management
 - Only use execute_script when NO dedicated tool can accomplish the task
 - Use open_level to switch levels instead of console commands (the 'open' command is blocked for security)
