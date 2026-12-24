@@ -104,6 +104,9 @@ public:
     /** Parse markdown text into elements */
     static TArray<FMarkdownElement> ParseMarkdown(const FString& MarkdownText);
 
+    /** Language tag ("cpp", may be empty) and code of a CodeBlock element; the code is what "Copiar" copies */
+    static void SplitCodeBlock(const FMarkdownElement& Element, FString& OutLanguage, FString& OutCode);
+
     /** Build Slate widgets from parsed elements */
     TSharedRef<SWidget> BuildWidgetsFromElements(const TArray<FMarkdownElement>& Elements);
 

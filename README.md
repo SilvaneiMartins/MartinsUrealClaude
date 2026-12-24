@@ -287,6 +287,8 @@ Depois que o Claude termina de responder, aparecem dois botões ao lado de **Cop
 
 Nos dois casos, a troca antiga sai do histórico da conversa, então o Claude não a vê na próxima mensagem. O que ele já alterou no editor não é desfeito: use **Ctrl+Z** para isso. Os botões aparecem só para mensagens enviadas no painel aberto, não para conversas abertas pelo **Histórico**.
 
+Cada bloco de código nas respostas também tem o seu **Copiar**, no canto superior direito do bloco, que copia só o código, sem as crases nem o nome da linguagem.
+
 ## Recursos
 
 ### Histórico de conversas
@@ -487,7 +489,7 @@ Os testes verificam a ponte sem exigir que o Unreal Editor esteja em execução.
 
 ### Testes de automação do plugin
 
-O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o histórico da conversa (`UnrealClaude.Session`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
+O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o histórico da conversa (`UnrealClaude.Session`), os blocos de código do Markdown (`UnrealClaude.Markdown.CodeBlocks`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
 
 No editor, abra **Tools → Session Frontend → Automation** e filtre por `UnrealClaude`. Para rodar sem abrir janela, com o editor fechado:
 

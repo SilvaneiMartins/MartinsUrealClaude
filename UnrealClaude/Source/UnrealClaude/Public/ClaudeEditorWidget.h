@@ -59,6 +59,8 @@ public:
 	{}
 		/** Called on click to obtain the text to copy */
 		SLATE_EVENT(FOnGetCopyText, OnGetText)
+		/** Tooltip (defaults to copying the message) */
+		SLATE_ARGUMENT(FText, ToolTip)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);

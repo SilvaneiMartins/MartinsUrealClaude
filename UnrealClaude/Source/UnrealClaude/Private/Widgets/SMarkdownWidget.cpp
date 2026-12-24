@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "SMarkdownWidget.h"
+#include "ClaudeEditorWidget.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/Text/SRichTextBlock.h"
 #include "Widgets/Layout/SBox.h"
@@ -375,10 +376,11 @@ TArray<FMarkdownElement> SMarkdownWidget::ParseMarkdown(const FString& MarkdownT
         Elements.Add(ParaElement);
     }
 
-    // Close any open blocks
+    // Close any open blocks (a reply cut off mid-block); same "lang\ncode" layout as a closed block,
+    // or SplitCodeBlock would take the first line of code for the language
     if (bInCodeBlock)
     {
-        FMarkdownElement CodeElement(EMarkdownElementType::CodeBlock, CodeBlockContent);
+        FMarkdownElement CodeElement(EMarkdownElementType::CodeBlock, CodeBlockLang + TEXT("\n") + CodeBlockContent);
         Elements.Add(CodeElement);
     }
     if (bInBlockQuote)
@@ -895,21 +897,25 @@ TSharedRef<SWidget> SMarkdownWidget::BuildHeading(const FMarkdownElement& Elemen
     ];
 }
 
-TSharedRef<SWidget> SMarkdownWidget::BuildCodeBlock(const FMarkdownElement& Element)
+void SMarkdownWidget::SplitCodeBlock(const FMarkdownElement& Element, FString& OutLanguage, FString& OutCode)
 {
-    // Extract language tag and content
-    FString Content = Element.Content;
-    FString LangTag;
-    int32 NewlinePos = Content.Find(TEXT("\n"));
+    // Content is "lang\ncode" (see ParseMarkdown)
+    OutLanguage.Empty();
+    OutCode = Element.Content;
+    const int32 NewlinePos = OutCode.Find(TEXT("\n"));
     if (NewlinePos != INDEX_NONE)
     {
-        LangTag = Content.Left(NewlinePos);
-        Content = Content.RightChop(NewlinePos + 1);
+        OutLanguage = OutCode.Left(NewlinePos).TrimStartAndEnd();
+        OutCode.RightChopInline(NewlinePos + 1);
     }
-    Content.TrimEndInline();
+    OutCode.TrimEndInline();
+}
 
-    // Store content for copy button
-    FString CodeContent = Content;
+TSharedRef<SWidget> SMarkdownWidget::BuildCodeBlock(const FMarkdownElement& Element)
+{
+    FString LangTag;
+    FString Content;
+    SplitCodeBlock(Element, LangTag, Content);
 
     // Code block styling - more distinct like table
     const FLinearColor CodeBlockBorderColor = FLinearColor(0.35f, 0.35f, 0.40f);  // Visible border
@@ -946,16 +952,31 @@ TSharedRef<SWidget> SMarkdownWidget::BuildCodeBlock(const FMarkdownElement& Elem
             [
                 SNew(SVerticalBox)
 
-                // Header row with language tag
+                // Header row: language tag, copy button pinned top-right inside the frame
                 + SVerticalBox::Slot()
                 .AutoHeight()
                 .Padding(0, 0, 0, 4)
                 [
-                    SNew(STextBlock)
-                    .Text(FText::FromString(LangTag.IsEmpty() ? TEXT("code") : LangTag))
-                    .Font(FCoreStyle::GetDefaultFontStyle("Mono", CodeTextSize() - 1.0f))
-                    .ColorAndOpacity(FSlateColor(FLinearColor(0.5f, 0.6f, 0.7f)))
-                    .Visibility_Lambda([LangTag]() { return LangTag.IsEmpty() ? EVisibility::Collapsed : EVisibility::Visible; })
+                    SNew(SHorizontalBox)
+
+                    + SHorizontalBox::Slot()
+                    .FillWidth(1.0f)
+                    .VAlign(VAlign_Center)
+                    [
+                        SNew(STextBlock)
+                        .Text(LangTag.IsEmpty() ? LOCTEXT("CodeBlockNoLanguage", "código") : FText::FromString(LangTag))
+                        .Font(FCoreStyle::GetDefaultFontStyle("Mono", CodeTextSize() - 1.0f))
+                        .ColorAndOpacity(FSlateColor(FLinearColor(0.5f, 0.6f, 0.7f)))
+                    ]
+
+                    + SHorizontalBox::Slot()
+                    .AutoWidth()
+                    .VAlign(VAlign_Center)
+                    [
+                        SNew(SCopyButton)
+                        .ToolTip(LOCTEXT("CopyCodeTooltip", "Copiar este código para a área de transferência"))
+                        .OnGetText_Lambda([Content]() { return Content; })
+                    ]
                 ]
 
                 // Code content
@@ -970,23 +991,6 @@ TSharedRef<SWidget> SMarkdownWidget::BuildCodeBlock(const FMarkdownElement& Elem
                 ]
             ]
         ]
-    ]
-
-    // Copy button on right side (vertical aligned)
-    + SHorizontalBox::Slot()
-    .AutoWidth()
-    .VAlign(VAlign_Top)
-    .Padding(4.0f, 8.0f, 4.0f, 0.0f)
-    [
-        SNew(SButton)
-        .Text(LOCTEXT("CopyCode", "Copy"))
-        .ButtonStyle(FAppStyle::Get(), "SimpleButton")
-        .OnClicked_Lambda([CodeContent]()
-        {
-            FPlatformApplicationMisc::ClipboardCopy(*CodeContent);
-            return FReply::Handled();
-        })
-        .ToolTipText(LOCTEXT("CopyCodeTooltip", "Copy code to clipboard"))
     ];
 }
 

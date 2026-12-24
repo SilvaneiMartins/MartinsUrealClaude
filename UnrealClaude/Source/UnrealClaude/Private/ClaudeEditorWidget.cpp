@@ -340,7 +340,7 @@ void SCopyButton::Construct(const FArguments& InArgs)
 		SNew(SButton)
 		.ButtonStyle(FAppStyle::Get(), "SimpleButton")
 		.ContentPadding(FMargin(4.0f, 1.0f))
-		.ToolTipText(LOCTEXT("CopyMessageTooltip", "Copiar esta mensagem para a área de transferência"))
+		.ToolTipText(InArgs._ToolTip.IsEmpty() ? LOCTEXT("CopyMessageTooltip", "Copiar esta mensagem para a área de transferência") : InArgs._ToolTip)
 		.OnClicked(this, &SCopyButton::OnCopyClicked)
 		[
 			SAssignNew(Label, STextBlock)
