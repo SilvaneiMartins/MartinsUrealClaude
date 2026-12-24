@@ -30,7 +30,7 @@
 const TArray<FClaudeToolbarChoice>& SClaudeToolbar::GetModelChoices()
 {
 	static const TArray<FClaudeToolbarChoice> Choices = {
-		{ FString(), LOCTEXT("ModelDefault", "Padrão"), LOCTEXT("ModelDefaultTip", "Usa o modelo padrão configurado no Claude Code") },
+		{ FString(), LOCTEXT("ModelDefault", "Padrão"), LOCTEXT("ModelDefaultTip", "Usa o modelo padrão do projeto (Project Settings → Unreal Claude) ou, sem ele, o do Claude Code") },
 		{ TEXT("opus"), LOCTEXT("ModelOpus", "Opus"), LOCTEXT("ModelOpusTip", "Mais capaz: tarefas complexas, refatorações e Blueprints grandes") },
 		{ TEXT("sonnet"), LOCTEXT("ModelSonnet", "Sonnet"), LOCTEXT("ModelSonnetTip", "Equilíbrio entre qualidade e velocidade") },
 		{ TEXT("haiku"), LOCTEXT("ModelHaiku", "Haiku"), LOCTEXT("ModelHaikuTip", "Mais rápido e econômico: perguntas simples") },
@@ -42,7 +42,7 @@ const TArray<FClaudeToolbarChoice>& SClaudeToolbar::GetModelChoices()
 const TArray<FClaudeToolbarChoice>& SClaudeToolbar::GetEffortChoices()
 {
 	static const TArray<FClaudeToolbarChoice> Choices = {
-		{ FString(), LOCTEXT("EffortDefault", "Padrão"), LOCTEXT("EffortDefaultTip", "Usa o nível de esforço padrão do Claude Code") },
+		{ FString(), LOCTEXT("EffortDefault", "Padrão"), LOCTEXT("EffortDefaultTip", "Usa o esforço padrão do projeto (Project Settings → Unreal Claude) ou, sem ele, o do Claude Code") },
 		{ TEXT("low"), LOCTEXT("EffortLow", "Baixo"), LOCTEXT("EffortLowTip", "Respostas mais rápidas, menos raciocínio") },
 		{ TEXT("medium"), LOCTEXT("EffortMedium", "Médio"), FText::GetEmpty() },
 		{ TEXT("high"), LOCTEXT("EffortHigh", "Alto"), FText::GetEmpty() },
@@ -227,7 +227,8 @@ void SClaudeToolbar::Construct(const FArguments& InArgs)
 	}
 }
 
-TSharedRef<SWidget> SClaudeToolbar::MakeChoicePicker(const FText& Caption, const FText& Tooltip, const TArray<FClaudeToolbarChoice>& Choices, TAttribute<FString> Current, FOnToolbarChoiceChanged OnChanged)
+TSharedRef<SWidget> SClaudeToolbar::MakeChoicePicker(const FText& Caption, const FText& Tooltip, const TArray<FClaudeToolbarChoice>& Choices, TAttribute<FString> Current,
+	FOnToolbarChoiceChanged OnChanged, TAttribute<FString> ProjectDefault)
 {
 	// Choices is a function-static array, so holding a pointer to it in the lambdas is safe
 	const TArray<FClaudeToolbarChoice>* ChoicesPtr = &Choices;
@@ -243,9 +244,15 @@ TSharedRef<SWidget> SClaudeToolbar::MakeChoicePicker(const FText& Caption, const
 			SNew(STextBlock)
 			.TextStyle(FAppStyle::Get(), "SmallText")
 			.ColorAndOpacity(FSlateColor(FLinearColor(0.7f, 0.7f, 0.75f)))
-			.Text_Lambda([Caption, ChoicesPtr, Current]()
+			.Text_Lambda([Caption, ChoicesPtr, Current, ProjectDefault]()
 			{
-				return FText::Format(LOCTEXT("PickerCaption", "{0}: {1}"), Caption, GetChoiceLabel(*ChoicesPtr, Current.Get()));
+				const FString Value = Current.Get();
+				const FString Default = ProjectDefault.Get();
+				if (Value.IsEmpty() && !Default.IsEmpty())
+				{
+					return FText::Format(LOCTEXT("PickerCaptionProjectDefault", "{0}: Padrão do projeto ({1})"), Caption, GetChoiceLabel(*ChoicesPtr, Default));
+				}
+				return FText::Format(LOCTEXT("PickerCaption", "{0}: {1}"), Caption, GetChoiceLabel(*ChoicesPtr, Value));
 			})
 		];
 }

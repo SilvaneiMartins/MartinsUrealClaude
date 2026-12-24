@@ -71,8 +71,12 @@ public:
 	/** Label for a value in a choice list (falls back to the raw value) */
 	static FText GetChoiceLabel(const TArray<FClaudeToolbarChoice>& Choices, const FString& Value);
 
-	/** Compact dropdown ("Modelo: Opus") for a choice list */
-	static TSharedRef<SWidget> MakeChoicePicker(const FText& Caption, const FText& Tooltip, const TArray<FClaudeToolbarChoice>& Choices, TAttribute<FString> Current, FOnToolbarChoiceChanged OnChanged);
+	/**
+	 * Compact dropdown ("Modelo: Opus") for a choice list.
+	 * ProjectDefault: what the empty choice ("Padrão") resolves to, shown as "Padrão do projeto (Opus)" when set.
+	 */
+	static TSharedRef<SWidget> MakeChoicePicker(const FText& Caption, const FText& Tooltip, const TArray<FClaudeToolbarChoice>& Choices, TAttribute<FString> Current,
+		FOnToolbarChoiceChanged OnChanged, TAttribute<FString> ProjectDefault = TAttribute<FString>());
 
 private:
 	static TSharedRef<SWidget> BuildChoiceMenu(const TArray<FClaudeToolbarChoice>& Choices, TAttribute<FString> Current, FOnToolbarChoiceChanged OnChanged);

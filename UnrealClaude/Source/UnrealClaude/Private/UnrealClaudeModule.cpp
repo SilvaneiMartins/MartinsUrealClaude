@@ -2,6 +2,7 @@
 
 #include "UnrealClaudeModule.h"
 #include "UnrealClaudeCommands.h"
+#include "UnrealClaudeSettings.h"
 #include "ClaudeEditorWidget.h"
 #include "ClaudeCodeRunner.h"
 #include "ClaudeSubsystem.h"
@@ -263,6 +264,11 @@ void FUnrealClaudeModule::UnregisterMenus()
 {
 	UToolMenus::UnRegisterStartupCallback(this);
 	UToolMenus::UnregisterOwner(this);
+}
+
+uint32 FUnrealClaudeModule::GetMCPServerPort()
+{
+	return UUnrealClaudeUserSettings::GetMCPServerPort();
 }
 
 void FUnrealClaudeModule::StartMCPServer()

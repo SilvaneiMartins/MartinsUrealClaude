@@ -30,7 +30,8 @@ public:
 	TSharedPtr<FUnrealClaudeMCPServer> GetMCPServer() const { return MCPServer; }
 
 	/** Get MCP server port - uses centralized constant */
-	static constexpr uint32 GetMCPServerPort() { return UnrealClaudeConstants::MCPServer::DefaultPort; }
+	/** Port from Project Settings -> Unreal Claude (Local), 3000 by default */
+	static uint32 GetMCPServerPort();
 
 private:
 	void RegisterMenus();

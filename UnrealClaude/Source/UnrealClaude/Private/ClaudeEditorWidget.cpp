@@ -6,6 +6,7 @@
 #include "ClaudeSubsystem.h"
 #include "UnrealClaudeModule.h"
 #include "UnrealClaudeConstants.h"
+#include "UnrealClaudeSettings.h"
 #include "ProjectContext.h"
 #include "MCP/UnrealClaudeMCPServer.h"
 #include "MCP/MCPToolRegistry.h"
@@ -792,7 +793,8 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildInputArea()
 					LOCTEXT("ModelPickerTip", "Modelo do Claude usado nas próximas mensagens (--model)"),
 					SClaudeToolbar::GetModelChoices(),
 					TAttribute<FString>::CreateLambda([this]() { return SelectedModel; }),
-					OnModelChanged)
+					OnModelChanged,
+					TAttribute<FString>::CreateLambda([]() { return UUnrealClaudeSettings::ResolveModel(FString()); }))
 			]
 
 			+ SHorizontalBox::Slot()
@@ -804,7 +806,8 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildInputArea()
 					LOCTEXT("EffortPickerTip", "Quanto o Claude raciocina antes de responder (--effort)"),
 					SClaudeToolbar::GetEffortChoices(),
 					TAttribute<FString>::CreateLambda([this]() { return SelectedEffort; }),
-					OnEffortChanged)
+					OnEffortChanged,
+					TAttribute<FString>::CreateLambda([]() { return UUnrealClaudeSettings::ResolveEffort(FString()); }))
 			]
 		];
 
@@ -2413,7 +2416,7 @@ FString SClaudeEditorWidget::GenerateMCPStatusMessage() const
 		StatusMessage += TEXT("Como resolver:\n");
 		StatusMessage += TEXT("  • Veja erros de MCP no Output Log\n");
 		StatusMessage += TEXT("  • Rode: npm install em Resources/mcp-bridge\n");
-		StatusMessage += FString::Printf(TEXT("  • Verifique se a porta %d está livre\n"), UnrealClaudeConstants::MCPServer::DefaultPort);
+		StatusMessage += FString::Printf(TEXT("  • Verifique se a porta %d está livre\n"), UUnrealClaudeUserSettings::GetMCPServerPort());
 		return StatusMessage;
 	}
 

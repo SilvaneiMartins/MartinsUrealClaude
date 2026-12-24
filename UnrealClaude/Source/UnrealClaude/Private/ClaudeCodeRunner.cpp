@@ -3,6 +3,7 @@
 #include "ClaudeCodeRunner.h"
 #include "UnrealClaudeModule.h"
 #include "UnrealClaudeConstants.h"
+#include "UnrealClaudeSettings.h"
 #include "ProjectContext.h"
 #include "MCP/UnrealClaudeMCPServer.h"
 #include "MCP/MCPToolRegistry.h"
@@ -74,6 +75,23 @@ bool FClaudeCodeRunner::IsClaudeAvailable()
 
 FString FClaudeCodeRunner::GetClaudePath()
 {
+	// A path set in Project Settings -> Unreal Claude (Local) wins over the automatic search
+	const FString Override = UUnrealClaudeUserSettings::GetClaudeCliOverride();
+	if (!Override.IsEmpty())
+	{
+		return Override;
+	}
+	if (const UUnrealClaudeUserSettings* UserSettings = GetDefault<UUnrealClaudeUserSettings>(); UserSettings && !UserSettings->ClaudeCliPath.FilePath.IsEmpty())
+	{
+		static bool bWarned = false;
+		if (!bWarned)
+		{
+			bWarned = true;
+			UE_LOG(LogUnrealClaude, Warning, TEXT("Claude Code CLI path '%s' (Project Settings) doesn't exist; searching the usual locations instead"),
+				*UserSettings->ClaudeCliPath.FilePath);
+		}
+	}
+
 	// Cache the path to avoid repeated lookups and log spam
 	static FString CachedClaudePath;
 	static bool bHasSearched = false;
@@ -324,7 +342,7 @@ FString FClaudeCodeRunner::WritePermissionHookSettings()
 	const FString HookCommand = FString::Printf(
 		TEXT("curl -s -f -m 900 -X POST -H \"Content-Type: application/json\" --data-binary @- http://localhost:%d/claude/permission")
 		TEXT(" || { echo \"O Unreal Editor nao respondeu ao pedido de aprovacao; acao bloqueada.\" >&2; exit 2; }"),
-		UnrealClaudeConstants::MCPServer::DefaultPort);
+		UUnrealClaudeUserSettings::GetMCPServerPort());
 
 	TSharedRef<FJsonObject> Hook = MakeShared<FJsonObject>();
 	Hook->SetStringField(TEXT("type"), TEXT("command"));
@@ -444,7 +462,7 @@ FString FClaudeCodeRunner::BuildCommandLine(const FClaudeRequestConfig& Config)
 			FString MCPConfigContent = FString::Printf(
 				TEXT("{\n  \"mcpServers\": {\n    \"unrealclaude\": {\n      \"command\": \"node\",\n      \"args\": [\"%s\"],\n      \"env\": {\n        \"UNREAL_MCP_URL\": \"http://localhost:%d\"\n      }\n    }\n  }\n}"),
 				*MCPBridgePath.Replace(TEXT("\\"), TEXT("/")),
-				UnrealClaudeConstants::MCPServer::DefaultPort
+				UUnrealClaudeUserSettings::GetMCPServerPort()
 			);
 
 			if (FFileHelper::SaveStringToFile(MCPConfigContent, *MCPConfigPath))

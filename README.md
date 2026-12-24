@@ -478,8 +478,16 @@ Em **Project Settings → Plugins → Unreal Claude**:
 - **Verificar atualizações do Claude Code** (ativada por padrão) — cerca de 20 segundos depois de o editor abrir, compara `claude --version` com a última versão publicada no npm (`@anthropic-ai/claude-code`). Se a sua estiver atrás, aparece um aviso com **Atualizar** (abre um terminal com `claude update`) e **Não avisar desta versão**. A versão também aparece no menu da conta, na barra do painel.
 - **Verificar atualizações do plugin** (ativada por padrão) — cerca de 30 segundos depois de o editor abrir, compara a versão do `UnrealClaude.uplugin` com a última release publicada no GitHub, no repositório indicado pelo `DocsURL` do `.uplugin`. Se houver uma versão nova, aparece um aviso com **Ver novidades** (abre a página da release) e **Não avisar desta versão**. A versão do plugin também aparece no menu da conta. Enquanto o repositório não tiver releases publicadas, nada é mostrado.
 - **Aprovação automática de edições e comandos do Claude Code** (desativada por padrão) — deixa o Claude criar e editar arquivos e rodar comandos de terminal sem perguntar, como era antes. Vale a partir da próxima mensagem.
+- **Modelo padrão** e **Esforço padrão** (vazios por padrão) — o modelo (`opus`, `sonnet`, `haiku`, `fable`) e o nível de esforço usados quando o seletor do chat está em **Padrão**. Assim a equipe inteira começa com a mesma escolha, e cada pessoa ainda pode trocar no chat. O seletor mostra, por exemplo, "Modelo: Padrão do projeto (Sonnet)". Vazio usa o padrão do próprio Claude Code.
 
-A configuração é salva em `Config/DefaultEditor.ini`, na seção `[/Script/UnrealClaude.UnrealClaudeSettings]`.
+A configuração é salva em `Config/DefaultEditor.ini`, na seção `[/Script/UnrealClaude.UnrealClaudeSettings]`, e vai para o controle de versão junto com o projeto.
+
+### Configurações locais
+
+Em **Project Settings → Plugins → Unreal Claude (Local)** ficam as opções que dependem da máquina. Elas são salvas por usuário em `Saved/Config/<plataforma>/EditorPerProjectUserSettings.ini` e não vão para o controle de versão:
+
+- **Caminho do Claude Code CLI** — use quando o `claude` está instalado num lugar que o plugin não encontra sozinho. Vazio procura nos locais do instalador nativo e do npm e no `PATH`. Um caminho que não existe é ignorado, com um aviso no Output Log.
+- **Porta do servidor MCP** (3000 por padrão) — troque se outro programa já usa a porta. Vale depois de reiniciar o editor. A ponte MCP e o hook de aprovação usam a porta nova automaticamente. Se você configurou o MCP à mão em outro cliente (um `.mcp.json` com `UNREAL_MCP_URL`, por exemplo), atualize lá também.
 
 ### Prompts de sistema personalizados
 
@@ -550,7 +558,7 @@ Verifique se você está usando o Unreal Engine 5.8. As plataformas compatíveis
 
 ### O servidor MCP não inicia
 
-Verifique se a porta 3000 está disponível. O servidor MCP registra mensagens em `LogUnrealClaude`.
+Verifique se a porta 3000 (ou a definida em **Unreal Claude (Local)**) está disponível. Se outro programa a usa, troque a porta nas [configurações locais](#configurações-locais). O servidor MCP registra mensagens em `LogUnrealClaude`.
 
 ### Ferramentas MCP indisponíveis ou ferramentas de Blueprint sem funcionar
 
@@ -589,7 +597,7 @@ Os testes verificam a ponte sem exigir que o Unreal Editor esteja em execução.
 
 ### Testes de automação do plugin
 
-O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o resumo do Blueprint aberto (`UnrealClaude.Composer.OpenBlueprint`), o modo somente leitura (`UnrealClaude.ReadOnlyMode`), a prévia de diff (`UnrealClaude.FileDiff`), a ferramenta de Widget Blueprints (`UnrealClaude.MCP.Tools.Widget`), a de Data Tables e Data Assets (`UnrealClaude.MCP.Tools.Data`), a de Niagara (`UnrealClaude.MCP.Tools.Niagara`), a de Live Coding (`UnrealClaude.MCP.Tools.LiveCoding`), o histórico e a exportação da conversa (`UnrealClaude.Session`), os blocos de código do Markdown (`UnrealClaude.Markdown.CodeBlocks`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`) e a do plugin (`UnrealClaude.PluginVersion`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
+O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o resumo do Blueprint aberto (`UnrealClaude.Composer.OpenBlueprint`), o modo somente leitura (`UnrealClaude.ReadOnlyMode`), a prévia de diff (`UnrealClaude.FileDiff`), a ferramenta de Widget Blueprints (`UnrealClaude.MCP.Tools.Widget`), a de Data Tables e Data Assets (`UnrealClaude.MCP.Tools.Data`), a de Niagara (`UnrealClaude.MCP.Tools.Niagara`), a de Live Coding (`UnrealClaude.MCP.Tools.LiveCoding`), o histórico e a exportação da conversa (`UnrealClaude.Session`), os blocos de código do Markdown (`UnrealClaude.Markdown.CodeBlocks`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`) e a do plugin (`UnrealClaude.PluginVersion`), as configurações (`UnrealClaude.Settings`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
 
 No editor, abra **Tools → Session Frontend → Automation** e filtre por `UnrealClaude`. Para rodar sem abrir janela, com o editor fechado:
 

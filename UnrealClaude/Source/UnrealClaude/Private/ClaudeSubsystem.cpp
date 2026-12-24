@@ -113,8 +113,9 @@ bool FClaudeCodeSubsystem::SendPrompt(
 	}
 
 	Config.AttachedImagePaths = Options.AttachedImagePaths;
-	Config.Model = Options.Model;
-	Config.Effort = Options.Effort;
+	// "Padrão" in the chat falls back to the project's default model / effort (Project Settings)
+	Config.Model = UUnrealClaudeSettings::ResolveModel(Options.Model);
+	Config.Effort = UUnrealClaudeSettings::ResolveEffort(Options.Effort);
 
 	// Prompt caching order: static blocks first (highest TTL hit rate), dynamic last.
 	// 1. CachedEngineSystemPrompt — fully static, compiles to a constant string
@@ -146,7 +147,7 @@ bool FClaudeCodeSubsystem::SendPrompt(
 	// Wrap the user's completion callback so we can persist the exchange before forwarding it
 	FOnClaudeResponse WrappedComplete;
 	const FString DisplayPrompt = Options.DisplayPrompt;
-	const FString Model = Options.Model;
+	const FString Model = Config.Model;
 	WrappedComplete.BindLambda([this, Prompt, DisplayPrompt, Model, OnComplete](const FString& Response, bool bSuccess)
 	{
 		if (bSuccess && SessionManager.IsValid())
