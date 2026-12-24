@@ -89,6 +89,12 @@ public:
 
     void Construct(const FArguments& InArgs);
 
+    /**
+     * Parse inline formatting (bold, italic, code, links) within text. Code inside bold / italic
+     * (**`Classe`**) becomes its own InlineCode element: rich text can't nest styles.
+     */
+    static TArray<FMarkdownElement> ParseInlineFormatting(const FString& Text);
+
     /** Set new markdown text (rebuilds the widget) */
     void SetText(const FString& NewText);
 
@@ -116,9 +122,6 @@ private:
 
     /** Parse a single line into elements */
     void ParseLine(const FString& Line, TArray<FMarkdownElement>& OutElements, int32& ListCounter, bool bInBlockQuote);
-
-    /** Parse inline formatting (bold, italic, code, links) within text */
-    static TArray<FMarkdownElement> ParseInlineFormatting(const FString& Text);
 
     /** Build a paragraph widget with inline formatting */
     TSharedRef<SWidget> BuildParagraph(const FMarkdownElement& Element);

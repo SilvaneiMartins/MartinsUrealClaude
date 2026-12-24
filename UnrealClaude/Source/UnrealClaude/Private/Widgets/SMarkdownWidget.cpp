@@ -390,6 +390,36 @@ TArray<FMarkdownElement> SMarkdownWidget::ParseMarkdown(const FString& MarkdownT
     return Elements;
 }
 
+/**
+ * Add bold / italic text, splitting out `code` spans: the text around them keeps the emphasis and the
+ * code gets the inline code style (the mono font has no bold face), so no backticks are left visible.
+ */
+static void AddEmphasis(TArray<FMarkdownElement>& Elements, EMarkdownElementType Type, const FString& Content)
+{
+    int32 Pos = 0;
+    while (Pos < Content.Len())
+    {
+        const int32 Open = Content.Find(TEXT("`"), ESearchCase::CaseSensitive, ESearchDir::FromStart, Pos);
+        const int32 Close = Open == INDEX_NONE || Open + 1 >= Content.Len()
+            ? INDEX_NONE
+            : Content.Find(TEXT("`"), ESearchCase::CaseSensitive, ESearchDir::FromStart, Open + 1);
+        if (Close == INDEX_NONE)
+        {
+            Elements.Add(FMarkdownElement(Type, Content.Mid(Pos)));
+            return;
+        }
+        if (Open > Pos)
+        {
+            Elements.Add(FMarkdownElement(Type, Content.Mid(Pos, Open - Pos)));
+        }
+        if (Close > Open + 1)
+        {
+            Elements.Add(FMarkdownElement(EMarkdownElementType::InlineCode, Content.Mid(Open + 1, Close - Open - 1)));
+        }
+        Pos = Close + 1;
+    }
+}
+
 TArray<FMarkdownElement> SMarkdownWidget::ParseInlineFormatting(const FString& Text)
 {
     TArray<FMarkdownElement> Elements;
@@ -452,19 +482,21 @@ TArray<FMarkdownElement> SMarkdownWidget::ParseInlineFormatting(const FString& T
                 CurrentText.Empty();
             }
 
+            // ***bold italic*** closes with ***; searching for ** would stop one star early
+            const bool bTriple = BoldMarker == TEXT("**") && Pos + 2 < Text.Len() && Text[Pos + 2] == '*';
+            const int32 TripleEnd = bTriple ? Text.Find(TEXT("***"), ESearchCase::CaseSensitive, ESearchDir::FromStart, Pos + 3) : INDEX_NONE;
+
             // Find closing marker
             int32 EndPos = Text.Find(BoldMarker, ESearchCase::CaseSensitive, ESearchDir::FromStart, Pos + 2);
-            if (EndPos != INDEX_NONE)
+            if (TripleEnd != INDEX_NONE && TripleEnd > Pos + 3)
+            {
+                AddEmphasis(Elements, EMarkdownElementType::BoldItalic, Text.Mid(Pos + 3, TripleEnd - Pos - 3));
+                Pos = TripleEnd + 3;
+            }
+            else if (EndPos != INDEX_NONE)
             {
                 FString BoldText = Text.Mid(Pos + 2, EndPos - Pos - 2);
-                FMarkdownElement BoldElement(EMarkdownElementType::Bold, BoldText);
-                // Check for nested italic ***bold italic***
-                if (BoldText.StartsWith(TEXT("*")) && BoldText.EndsWith(TEXT("*")))
-                {
-                    BoldElement.Type = EMarkdownElementType::BoldItalic;
-                    BoldElement.Content = BoldText.Mid(1, BoldText.Len() - 2);
-                }
-                Elements.Add(BoldElement);
+                AddEmphasis(Elements, EMarkdownElementType::Bold, BoldText);
                 Pos = EndPos + 2;
             }
             else
@@ -560,7 +592,7 @@ TArray<FMarkdownElement> SMarkdownWidget::ParseInlineFormatting(const FString& T
                 // Make sure italic text is not empty and not just underscores
                 if (!ItalicText.IsEmpty() && ItalicText.TrimStartAndEnd() != TEXT("_"))
                 {
-                    Elements.Add(FMarkdownElement(EMarkdownElementType::Italic, ItalicText));
+                    AddEmphasis(Elements, EMarkdownElementType::Italic, ItalicText);
                     Pos = EndPos + 1;
                 }
                 else
