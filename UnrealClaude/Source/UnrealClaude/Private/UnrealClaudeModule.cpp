@@ -10,6 +10,7 @@
 #include "ProjectContext.h"
 #include "ClaudeLogCapture.h"
 #include "ClaudeCliVersion.h"
+#include "ClaudePluginVersion.h"
 #include "ClaudeErrorWatcher.h"
 
 #include "Framework/Docking/TabManager.h"
@@ -40,6 +41,7 @@ void FUnrealClaudeModule::StartupModule()
 	FClaudeLogCapture::Get().Start();
 	FClaudeErrorWatcher::Get().Start();
 	FClaudeCliVersion::Get().Start();
+	FClaudePluginVersion::Get().Start();
 
 	FUnrealClaudeCommands::Register();
 
@@ -180,6 +182,7 @@ void FUnrealClaudeModule::ShutdownModule()
 
 	StopMCPServer();
 
+	FClaudePluginVersion::Get().Stop();
 	FClaudeCliVersion::Get().Stop();
 	FClaudeErrorWatcher::Get().Stop();
 	FClaudeLogCapture::Get().Stop();

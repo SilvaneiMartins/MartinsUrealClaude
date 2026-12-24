@@ -8,6 +8,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Misc/MessageDialog.h"
 #include "ClaudeCliVersion.h"
+#include "ClaudePluginVersion.h"
 #include "ClaudeReadOnlyMode.h"
 #include "Widgets/SWindow.h"
 #include "Widgets/Input/SEditableTextBox.h"
@@ -345,6 +346,48 @@ TSharedRef<SWidget> SClaudeToolbar::BuildAuthMenu() const
 					}
 				}),
 				FCanExecuteAction::CreateLambda([bCliAvailable]() { return bCliAvailable && !FClaudeCliVersion::Get().IsChecking(); })));
+	}
+
+	// Plugin version / update
+	{
+		FClaudePluginVersion& Version = FClaudePluginVersion::Get();
+		const FText Installed = FText::FromString(Version.GetInstalledVersion());
+		FText VersionLabel;
+		if (Version.IsChecking())
+		{
+			VersionLabel = LOCTEXT("PluginVersionChecking", "Martins Unreal Claude: verificando versão...");
+		}
+		else if (Version.IsUpdateAvailable())
+		{
+			VersionLabel = FText::Format(LOCTEXT("PluginVersionUpdate", "Nova versão do plugin ({0} → {1})..."),
+				Installed, FText::FromString(Version.GetLatestVersion()));
+		}
+		else
+		{
+			VersionLabel = FText::Format(Version.GetLatestVersion().IsEmpty()
+				? LOCTEXT("PluginVersionUnknownLatest", "Martins Unreal Claude {0} (verificar atualização)")
+				: LOCTEXT("PluginVersionCurrent", "Martins Unreal Claude {0} (atualizado)"),
+				Installed);
+		}
+
+		MenuBuilder.AddMenuEntry(
+			VersionLabel,
+			LOCTEXT("PluginVersionTip", "Compara a versão do plugin com a última release no GitHub; se houver uma nova, abre a página dela"),
+			FSlateIcon(),
+			FUIAction(
+				FExecuteAction::CreateLambda([]()
+				{
+					FClaudePluginVersion& V = FClaudePluginVersion::Get();
+					if (V.IsUpdateAvailable())
+					{
+						V.OpenReleasePage();
+					}
+					else
+					{
+						V.Refresh(true);
+					}
+				}),
+				FCanExecuteAction::CreateLambda([]() { return !FClaudePluginVersion::Get().IsChecking(); })));
 	}
 
 	MenuBuilder.AddMenuEntry(

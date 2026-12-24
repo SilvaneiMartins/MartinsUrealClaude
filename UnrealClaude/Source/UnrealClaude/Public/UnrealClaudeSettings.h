@@ -62,6 +62,10 @@ public:
 	UPROPERTY(EditAnywhere, Config, Category="Claude Code", meta=(DisplayName="Check for Claude Code updates"))
 	bool bCheckForClaudeCodeUpdates = true;
 
+	/** Shortly after the editor starts, compare this plugin's version with the latest release on GitHub and link to it when there is a newer one. */
+	UPROPERTY(EditAnywhere, Config, Category="Claude Code", meta=(DisplayName="Check for plugin updates"))
+	bool bCheckForPluginUpdates = true;
+
 	/** When a Live Coding compile fails, show a notification offering to open the chat with the compiler errors attached. */
 	UPROPERTY(EditAnywhere, Config, Category="Errors", meta=(DisplayName="Offer help when Live Coding fails"))
 	bool bOfferHelpOnLiveCodingErrors = true;
