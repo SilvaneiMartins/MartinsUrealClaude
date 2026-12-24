@@ -2,6 +2,7 @@
 
 #include "SClaudeInputArea.h"
 #include "ClipboardImageUtils.h"
+#include "ClaudeTheme.h"
 #include "UnrealClaudeConstants.h"
 #include "UnrealClaudeModule.h"
 #include "Framework/Application/SlateApplication.h"
@@ -50,16 +51,27 @@
 
 namespace ClaudeComposerStyle
 {
-	// Colors are authored in sRGB (what you see on screen) and converted: Slate brushes take linear colors
 	// Claude-orange accent used for the send button and the focused composer outline
-	const FLinearColor Accent = FLinearColor::FromSRGBColor(FColor(217, 119, 87));
-	const FLinearColor Fill = FLinearColor::FromSRGBColor(FColor(30, 30, 34));
+	const FLinearColor Accent = FClaudeTheme::BrandAccent();
+
+	/** Index of the current theme variant, for the per-variant brush / style caches below */
+	int32 Variant()
+	{
+		return FClaudeTheme::IsLight() ? 1 : 0;
+	}
 
 	const FSlateBrush* FrameBrush(bool bFocused)
 	{
-		static const FSlateRoundedBoxBrush Idle(Fill, 10.0f, FLinearColor::FromSRGBColor(FColor(64, 64, 72)), 1.0f);
-		static const FSlateRoundedBoxBrush Focused(Fill, 10.0f, Accent, 1.0f);
-		return bFocused ? &Focused : &Idle;
+		// Fetched by an attribute every frame, so the frame follows a theme change right away
+		static TOptional<FSlateRoundedBoxBrush> Idle[2];
+		static TOptional<FSlateRoundedBoxBrush> Focused[2];
+		const int32 V = Variant();
+		if (!Idle[V].IsSet())
+		{
+			Idle[V].Emplace(FClaudeTheme::InputFill(), 10.0f, FClaudeTheme::Outline(), 1.0f);
+			Focused[V].Emplace(FClaudeTheme::InputFill(), 10.0f, Accent, 1.0f);
+		}
+		return bFocused ? &Focused[V].GetValue() : &Idle[V].GetValue();
 	}
 
 	/** Text box style with no background or border: the composer frame provides both */
@@ -82,8 +94,13 @@ namespace ClaudeComposerStyle
 	/** Pill behind context chips (attached selection) */
 	const FSlateBrush& ChipBrush()
 	{
-		static const FSlateRoundedBoxBrush Brush(FLinearColor::FromSRGBColor(FColor(58, 52, 50)), 9.0f, Accent, 1.0f);
-		return Brush;
+		static TOptional<FSlateRoundedBoxBrush> Brushes[2];
+		const int32 V = Variant();
+		if (!Brushes[V].IsSet())
+		{
+			Brushes[V].Emplace(FClaudeTheme::ChipFill(), 9.0f, Accent, 1.0f);
+		}
+		return Brushes[V].GetValue();
 	}
 
 	const FButtonStyle& RoundButton(bool bPrimary)
@@ -94,14 +111,20 @@ namespace ClaudeComposerStyle
 			Result.SetNormal(FSlateRoundedBoxBrush(Base, 8.0f))
 				.SetHovered(FSlateRoundedBoxBrush(Base * 1.2f, 8.0f))
 				.SetPressed(FSlateRoundedBoxBrush(Base * 0.8f, 8.0f))
-				.SetDisabled(FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor(52, 52, 58)), 8.0f))
+				.SetDisabled(FSlateRoundedBoxBrush(FClaudeTheme::ButtonDisabled(), 8.0f))
 				.SetNormalPadding(FMargin(14.0f, 5.0f))
 				.SetPressedPadding(FMargin(14.0f, 6.0f, 14.0f, 4.0f));
 			return Result;
 		};
-		static const FButtonStyle Primary = Make(Accent);
-		static const FButtonStyle Secondary = Make(FLinearColor::FromSRGBColor(FColor(80, 80, 88)));
-		return bPrimary ? Primary : Secondary;
+		static TOptional<FButtonStyle> Primary[2];
+		static TOptional<FButtonStyle> Secondary[2];
+		const int32 V = Variant();
+		if (!Primary[V].IsSet())
+		{
+			Primary[V] = Make(Accent);
+			Secondary[V] = Make(FClaudeTheme::ButtonSecondary());
+		}
+		return bPrimary ? Primary[V].GetValue() : Secondary[V].GetValue();
 	}
 }
 
@@ -119,7 +142,7 @@ void SClaudeInputArea::Construct(const FArguments& InArgs)
 	OnTextChangedDelegate = InArgs._OnTextChanged;
 	OnImagesChangedDelegate = InArgs._OnImagesChanged;
 
-	const FSlateColor MutedText(FLinearColor(0.5f, 0.5f, 0.55f));
+	const FSlateColor MutedText(FClaudeTheme::TextMuted());
 
 	ChildSlot
 	[
@@ -489,7 +512,7 @@ void SClaudeInputArea::RebuildContextChips()
 				SNew(STextBlock)
 				.Text(LOCTEXT("ReadOnlyChip", "Somente leitura"))
 				.TextStyle(FAppStyle::Get(), "SmallText")
-				.ColorAndOpacity(FSlateColor(FLinearColor::FromSRGBColor(FColor(240, 190, 90))))
+				.ColorAndOpacity(FSlateColor(FClaudeTheme::TagWarning()))
 			]
 
 			+ SHorizontalBox::Slot()
@@ -510,7 +533,7 @@ void SClaudeInputArea::RebuildContextChips()
 				[
 					SNew(STextBlock)
 					.Text(LOCTEXT("RemoveContext", "×"))
-					.ColorAndOpacity(FSlateColor(FLinearColor(0.8f, 0.8f, 0.85f)))
+					.ColorAndOpacity(FSlateColor(FClaudeTheme::TextSecondary()))
 				]
 			]
 		]
@@ -583,7 +606,7 @@ void SClaudeInputArea::RebuildContextChips()
 					[
 						SNew(STextBlock)
 						.Text(LOCTEXT("RemoveContext", "×"))
-						.ColorAndOpacity(FSlateColor(FLinearColor(0.8f, 0.8f, 0.85f)))
+						.ColorAndOpacity(FSlateColor(FClaudeTheme::TextSecondary()))
 					]
 				]
 			]
@@ -640,7 +663,7 @@ TSharedRef<SWidget> SClaudeInputArea::MakeStandingContextChip(const FText& Label
 					SNew(STextBlock)
 					.Text(Label)
 					.TextStyle(FAppStyle::Get(), "SmallText")
-					.ColorAndOpacity(FSlateColor(FLinearColor(0.85f, 0.85f, 0.9f)))
+					.ColorAndOpacity(FSlateColor(FClaudeTheme::TextPrimary()))
 				]
 
 				+ SHorizontalBox::Slot()
@@ -661,7 +684,7 @@ TSharedRef<SWidget> SClaudeInputArea::MakeStandingContextChip(const FText& Label
 					[
 						SNew(STextBlock)
 						.Text(LOCTEXT("RemoveContext", "×"))
-						.ColorAndOpacity(FSlateColor(FLinearColor(0.8f, 0.8f, 0.85f)))
+						.ColorAndOpacity(FSlateColor(FClaudeTheme::TextSecondary()))
 					]
 				]
 			]
@@ -686,7 +709,7 @@ TSharedRef<SWidget> SClaudeInputArea::MakeStandingContextChip(const FText& Label
 				SNew(STextBlock)
 				.Text(FText::Format(LOCTEXT("EnableStandingContext", "+ {0}"), Label))
 				.TextStyle(FAppStyle::Get(), "SmallText")
-				.ColorAndOpacity(FSlateColor(FLinearColor(0.5f, 0.5f, 0.55f)))
+				.ColorAndOpacity(FSlateColor(FClaudeTheme::TextMuted()))
 			]
 		];
 }
@@ -1249,7 +1272,7 @@ void SClaudeInputArea::CloseMention()
 TSharedRef<ITableRow> SClaudeInputArea::GenerateMentionRow(TSharedPtr<FComposerMention> Mention, const TSharedRef<STableViewBase>& OwnerTable)
 {
 	FText KindText;
-	FLinearColor KindColor = FLinearColor::FromSRGBColor(FColor(150, 150, 160));
+	FLinearColor KindColor = FClaudeTheme::TagNeutral();
 	if (!Mention->Reference.IsEmpty())
 	{
 		switch (Mention->Kind)
@@ -1260,11 +1283,11 @@ TSharedRef<ITableRow> SClaudeInputArea::GenerateMentionRow(TSharedPtr<FComposerM
 			break;
 		case FComposerMention::EKind::Actor:
 			KindText = LOCTEXT("MentionKindActor", "Ator");
-			KindColor = FLinearColor::FromSRGBColor(FColor(110, 170, 255));
+			KindColor = FClaudeTheme::TagBlue();
 			break;
 		default:
 			KindText = LOCTEXT("MentionKindAsset", "Asset");
-			KindColor = FLinearColor::FromSRGBColor(FColor(120, 200, 140));
+			KindColor = FClaudeTheme::TagGreen();
 			break;
 		}
 	}
@@ -1406,7 +1429,7 @@ TSharedRef<ITableRow> SClaudeInputArea::GenerateCommandRow(TSharedPtr<FComposerC
 {
 	const FText TagText = Suggestion->bIsChoice ? LOCTEXT("CommandTagChoice", "Opção") : LOCTEXT("CommandTag", "Comando");
 	const FLinearColor TagColor = Suggestion->bIsChoice
-		? FLinearColor::FromSRGBColor(FColor(110, 170, 255))
+		? FClaudeTheme::TagBlue()
 		: ClaudeComposerStyle::Accent;
 
 	return SNew(STableRow<TSharedPtr<FComposerCommandSuggestion>>, OwnerTable)
@@ -1531,7 +1554,7 @@ TSharedRef<SWidget> SClaudeInputArea::MakeFooterButton(const FText& Label, const
 			SNew(STextBlock)
 			.Text(Label)
 			.TextStyle(FAppStyle::Get(), "SmallText")
-			.ColorAndOpacity(FSlateColor(FLinearColor(0.75f, 0.75f, 0.8f)))
+			.ColorAndOpacity(FSlateColor(FClaudeTheme::TextSecondary()))
 		];
 }
 
@@ -1784,7 +1807,7 @@ void SClaudeInputArea::RebuildImagePreviewStrip()
 			FText::AsNumber(AttachedImagePaths.Num()),
 			FText::AsNumber(MaxImagesPerMessage)))
 		.TextStyle(FAppStyle::Get(), "SmallText")
-		.ColorAndOpacity(FSlateColor(FLinearColor(0.7f, 0.7f, 0.7f)))
+		.ColorAndOpacity(FSlateColor(FClaudeTheme::TextSecondary()))
 	];
 }
 

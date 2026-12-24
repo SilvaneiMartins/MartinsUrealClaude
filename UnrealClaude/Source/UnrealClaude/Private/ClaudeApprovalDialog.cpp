@@ -3,6 +3,7 @@
 #include "ClaudeApprovalDialog.h"
 #include "UnrealClaudeModule.h"
 #include "UnrealClaudeSettings.h"
+#include "ClaudeTheme.h"
 #include "Misc/Paths.h"
 
 #include "Widgets/SWindow.h"
@@ -43,7 +44,7 @@ namespace
 		const FSlateFontInfo Mono = FCoreStyle::GetDefaultFontStyle("Mono", 9);
 		const FLinearColor AddedTint = FLinearColor::FromSRGBColor(FColor(46, 160, 67, 60));
 		const FLinearColor RemovedTint = FLinearColor::FromSRGBColor(FColor(248, 81, 73, 60));
-		const FSlateColor NumberColor(FLinearColor(0.45f, 0.45f, 0.5f));
+		const FSlateColor NumberColor(FClaudeTheme::TextFaint());
 
 		TSharedRef<SScrollBox> Rows = SNew(SScrollBox).Orientation(Orient_Vertical);
 

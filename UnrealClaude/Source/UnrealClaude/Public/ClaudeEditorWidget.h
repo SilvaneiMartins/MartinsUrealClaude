@@ -396,6 +396,11 @@ private:
 	/** Rebuild all chat messages with current selection mode */
 	void RebuildChatMessages();
 
+	/** Editor theme changed: the messages are rebuilt with the new colors (after the current reply, if any) */
+	void HandleThemeChanged(FGuid ThemeId);
+	FDelegateHandle ThemeChangedHandle;
+	bool bThemeRebuildPending = false;
+
 	/** Check if scroll box is at or near the bottom */
 	bool IsScrolledToBottom() const;
 

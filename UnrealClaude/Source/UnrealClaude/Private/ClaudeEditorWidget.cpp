@@ -7,6 +7,8 @@
 #include "UnrealClaudeModule.h"
 #include "UnrealClaudeConstants.h"
 #include "UnrealClaudeSettings.h"
+#include "ClaudeTheme.h"
+#include "Styling/StyleColors.h"
 #include "ProjectContext.h"
 #include "MCP/UnrealClaudeMCPServer.h"
 #include "MCP/MCPToolRegistry.h"
@@ -49,26 +51,33 @@ namespace ClaudeChatStyle
 	/** Rounded background for the user's own messages */
 	const FSlateBrush* UserBubbleBrush()
 	{
-		static const FSlateRoundedBoxBrush Brush(FLinearColor::FromSRGBColor(FColor(46, 46, 54)), 12.0f);
-		return &Brush;
+		static const FSlateRoundedBoxBrush Dark(FLinearColor::FromSRGBColor(FColor(46, 46, 54)), 12.0f);
+		static const FSlateRoundedBoxBrush Light(FLinearColor::FromSRGBColor(FColor(228, 230, 238)), 12.0f);
+		return FClaudeTheme::IsLight() ? &Light : &Dark;
 	}
 
 	/** Outlined pill used for the suggestion chips */
 	const FButtonStyle& ChipButtonStyle()
 	{
-		static const FButtonStyle Style = []()
+		// One style per theme variant; FClaudeTheme's colors read the variant being built
+		auto Make = []()
 		{
 			FButtonStyle Result = FAppStyle::Get().GetWidgetStyle<FButtonStyle>("Button");
-			// Authored in sRGB: Slate brushes take linear colors
-			const FLinearColor Outline = FLinearColor::FromSRGBColor(FColor(64, 64, 72));
-			Result.SetNormal(FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor(30, 30, 34)), 12.0f, Outline, 1.0f))
-				.SetHovered(FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor(42, 42, 48)), 12.0f, FLinearColor::FromSRGBColor(FColor(217, 119, 87)), 1.0f))
-				.SetPressed(FSlateRoundedBoxBrush(FLinearColor::FromSRGBColor(FColor(24, 24, 28)), 12.0f, Outline, 1.0f))
+			const FLinearColor Outline = FClaudeTheme::Outline();
+			Result.SetNormal(FSlateRoundedBoxBrush(FClaudeTheme::InputFill(), 12.0f, Outline, 1.0f))
+				.SetHovered(FSlateRoundedBoxBrush(FClaudeTheme::InputFillHover(), 12.0f, FClaudeTheme::BrandAccent(), 1.0f))
+				.SetPressed(FSlateRoundedBoxBrush(FClaudeTheme::InputFillPressed(), 12.0f, Outline, 1.0f))
 				.SetNormalPadding(FMargin(10.0f, 4.0f))
 				.SetPressedPadding(FMargin(10.0f, 5.0f, 10.0f, 3.0f));
 			return Result;
-		}();
-		return Style;
+		};
+		static TOptional<FButtonStyle> Styles[2];
+		const int32 Variant = FClaudeTheme::IsLight() ? 1 : 0;
+		if (!Styles[Variant].IsSet())
+		{
+			Styles[Variant] = Make();
+		}
+		return Styles[Variant].GetValue();
 	}
 }
 
@@ -189,7 +198,7 @@ namespace
 				SNew(STextBlock)
 				.Text(Label)
 				.TextStyle(FAppStyle::Get(), "SmallText")
-				.ColorAndOpacity(FSlateColor(FLinearColor(0.6f, 0.6f, 0.65f)))
+				.ColorAndOpacity(FSlateColor(FClaudeTheme::TextMuted()))
 			];
 	}
 }
@@ -205,10 +214,8 @@ void SChatMessage::Construct(const FArguments& InArgs)
 	bUseMarkdown = InArgs._bRenderMarkdown && !bIsUser;  // Only render Markdown for Claude messages
 	bSelectionModeAttr = InArgs._bSelectionMode;
 
-	FLinearColor TextColor = FLinearColor::White;
-	FLinearColor RoleLabelColor = bIsUser
-		? FLinearColor(0.4f, 0.6f, 1.0f)   // Light blue
-		: FLinearColor(0.9f, 0.6f, 0.3f);  // Warm orange
+	FLinearColor TextColor = FClaudeTheme::TextPrimary();
+	FLinearColor RoleLabelColor = bIsUser ? FClaudeTheme::UserAccent() : FClaudeTheme::AssistantAccent();
 
 	FString RoleLabel = bIsUser ? TEXT("Você") : TEXT("Claude");
 	const TSharedRef<SWidget> Actions = InArgs._Actions.IsValid() ? InArgs._Actions.ToSharedRef() : SNullWidget::NullWidget;
@@ -351,7 +358,7 @@ void SCopyButton::Construct(const FArguments& InArgs)
 			SAssignNew(Label, STextBlock)
 			.Text(LOCTEXT("CopyMessage", "Copiar"))
 			.TextStyle(FAppStyle::Get(), "SmallText")
-			.ColorAndOpacity(FSlateColor(FLinearColor(0.6f, 0.6f, 0.65f)))
+			.ColorAndOpacity(FSlateColor(FClaudeTheme::TextMuted()))
 		]
 	];
 }
@@ -487,11 +494,28 @@ void SClaudeEditorWidget::Construct(const FArguments& InArgs)
 		WelcomeMessage += TEXT("\nEscolha o modelo na caixa de mensagem abaixo, escreva sua pergunta e pressione Enter.");
 		AddMessage(WelcomeMessage, false);
 	}
+
+#if ALLOW_THEMES
+	ThemeChangedHandle = USlateThemeManager::Get().OnThemeChanged().AddSP(this, &SClaudeEditorWidget::HandleThemeChanged);
+#endif
+}
+
+void SClaudeEditorWidget::HandleThemeChanged(FGuid ThemeId)
+{
+	// Brushes fetched through attributes switch by themselves; colors baked into the messages need a rebuild.
+	// Rebuilding mid-reply would drop the streaming bubble, so Tick waits for the reply to end.
+	bThemeRebuildPending = true;
 }
 
 void SClaudeEditorWidget::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime)
 {
 	SCompoundWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
+
+	if (bThemeRebuildPending && !bIsWaitingForResponse)
+	{
+		bThemeRebuildPending = false;
+		RebuildChatMessages();
+	}
 
 	const float NewWidth = AllottedGeometry.GetLocalSize().X;
 	if (NewWidth <= 0.0f)
@@ -582,7 +606,7 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildAuthBanner()
 {
 	return SNew(SBorder)
 		.BorderImage(FAppStyle::GetBrush("WhiteBrush"))
-		.BorderBackgroundColor(FLinearColor(0.28f, 0.16f, 0.04f, 1.0f))
+		.BorderBackgroundColor_Lambda([]() { return FClaudeTheme::WarningBannerBg(); })
 		.Padding(FMargin(10.0f, 8.0f))
 		.Visibility_Lambda([]()
 		{
@@ -598,7 +622,7 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildAuthBanner()
 			[
 				SNew(STextBlock)
 				.AutoWrapText(true)
-				.ColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.85f, 0.6f)))
+				.ColorAndOpacity(FSlateColor(FClaudeTheme::WarningBannerText()))
 				.Text_Lambda([]()
 				{
 					return FClaudeAuthManager::Get().IsWaitingForLogin()
@@ -682,7 +706,7 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildSuggestions()
 				SNew(STextBlock)
 				.Text(Suggestion)
 				.TextStyle(FAppStyle::Get(), "SmallText")
-				.ColorAndOpacity(FSlateColor(FLinearColor(0.75f, 0.75f, 0.8f)))
+				.ColorAndOpacity(FSlateColor(FClaudeTheme::TextSecondary()))
 			]
 		];
 	}
@@ -700,6 +724,9 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildSuggestions()
 
 SClaudeEditorWidget::~SClaudeEditorWidget()
 {
+#if ALLOW_THEMES
+	USlateThemeManager::Get().OnThemeChanged().Remove(ThemeChangedHandle);
+#endif
 	// Cancel any in-flight request so the worker thread can't fire callbacks into a destroyed widget
 	FClaudeCodeSubsystem::Get().CancelCurrentRequest();
 	if (bIsWaitingForResponse)
@@ -854,7 +881,7 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildStatusBar()
 					return FText::FromString(ProjectPath);
 				})
 				.TextStyle(FAppStyle::Get(), "SmallText")
-				.ColorAndOpacity(FSlateColor(FLinearColor(0.5f, 0.5f, 0.5f)))
+				.ColorAndOpacity(FSlateColor(FClaudeTheme::TextMuted()))
 			]
 		];
 }
@@ -1438,7 +1465,7 @@ void SClaudeEditorWidget::CancelRequest()
 			SNew(STextBlock)
 			.Text(LOCTEXT("RequestCancelled", "Cancelado pelo usuário."))
 			.TextStyle(FAppStyle::Get(), "SmallText")
-			.ColorAndOpacity(FSlateColor(FLinearColor(0.9f, 0.6f, 0.3f)))
+			.ColorAndOpacity(FSlateColor(FClaudeTheme::AssistantAccent()))
 		];
 	}
 	const int32 CancelledIndex = StreamingHistoryIndex;
@@ -1617,23 +1644,23 @@ FSlateColor SClaudeEditorWidget::GetStatusColor() const
 		const IClaudeRunner* Runner = FClaudeCodeSubsystem::Get().GetRunner();
 		if (Runner && Runner->IsSilenceWarningActive())
 		{
-			return FSlateColor(FLinearColor(1.0f, 0.5f, 0.0f)); // Orange warning
+			return FSlateColor(FClaudeTheme::Warning());
 		}
-		return FSlateColor(FLinearColor(1.0f, 0.8f, 0.0f)); // Yellow
+		return FSlateColor(FClaudeTheme::Caution());
 	}
 
 	const FClaudeAuthStatus& AuthStatus = FClaudeAuthManager::Get().GetStatus();
 	if (!IsClaudeAvailable() || (AuthStatus.bChecked && !AuthStatus.bLoggedIn))
 	{
-		return FSlateColor(FLinearColor(1.0f, 0.3f, 0.3f)); // Red
+		return FSlateColor(FClaudeTheme::Error());
 	}
 
 	if (!LastResultStats.IsEmpty())
 	{
-		return FSlateColor(FLinearColor(0.5f, 0.5f, 0.55f)); // Muted gray for stats
+		return FSlateColor(FClaudeTheme::TextMuted());
 	}
 
-	return FSlateColor(FLinearColor(0.3f, 1.0f, 0.3f)); // Green
+	return FSlateColor(FClaudeTheme::Success());
 }
 
 void SClaudeEditorWidget::ResetStreamingState()
@@ -1706,7 +1733,7 @@ void SClaudeEditorWidget::StartStreamingResponse()
 				SAssignNew(StreamingRoleLabel, STextBlock)
 				.Text(FText::FromString(TEXT("✦ Claude")))
 				.TextStyle(FAppStyle::Get(), "SmallText")
-				.ColorAndOpacity(FSlateColor(FLinearColor(0.9f, 0.6f, 0.3f)))
+				.ColorAndOpacity(FSlateColor(FClaudeTheme::AssistantAccent()))
 			]
 
 			+ SHorizontalBox::Slot()
@@ -1735,7 +1762,7 @@ void SClaudeEditorWidget::StartStreamingResponse()
 				SAssignNew(StreamingTextBlock, STextBlock)
 				.Text(FText::FromString(TEXT("Pensando...")))
 				.TextStyle(&SMarkdownWidget::GetNormalTextStyle())
-				.ColorAndOpacity(FSlateColor(FLinearColor::White))
+				.ColorAndOpacity(FSlateColor(FClaudeTheme::TextPrimary()))
 				.AutoWrapText(true)
 			]
 		];
@@ -1939,7 +1966,7 @@ void SClaudeEditorWidget::HandleToolUseEvent(const FClaudeStreamEvent& Event)
 		[
 			SNew(SBorder)
 			.BorderImage(FAppStyle::GetBrush("ToolPanel.DarkGroupBorder"))
-			.BorderBackgroundColor(FLinearColor(0.10f, 0.10f, 0.13f, 1.0f))
+			.BorderBackgroundColor(FClaudeTheme::Surface())
 			.Padding(FMargin(4.0f, 2.0f))
 			[
 				SAssignNew(ToolGroupExpandArea, SExpandableArea)
@@ -1949,7 +1976,7 @@ void SClaudeEditorWidget::HandleToolUseEvent(const FClaudeStreamEvent& Event)
 				[
 					SAssignNew(ToolGroupSummaryText, STextBlock)
 					.TextStyle(FAppStyle::Get(), "SmallText")
-					.ColorAndOpacity(FSlateColor(FLinearColor(0.5f, 0.5f, 0.55f)))
+					.ColorAndOpacity(FSlateColor(FClaudeTheme::TextMuted()))
 				]
 				.BodyContent()
 				[
@@ -1971,7 +1998,7 @@ void SClaudeEditorWidget::HandleToolUseEvent(const FClaudeStreamEvent& Event)
 				SAssignNew(StreamingTextBlock, STextBlock)
 				.Text(FText::GetEmpty())
 				.TextStyle(FAppStyle::Get(), "NormalText")
-				.ColorAndOpacity(FSlateColor(FLinearColor::White))
+				.ColorAndOpacity(FSlateColor(FClaudeTheme::TextPrimary()))
 				.AutoWrapText(true)
 			]
 		];
@@ -2022,7 +2049,7 @@ void SClaudeEditorWidget::HandleToolUseEvent(const FClaudeStreamEvent& Event)
 			SAssignNew(StatusLabel, STextBlock)
 			.Text(FText::FromString(FString::Printf(TEXT("> %s..."), *DisplayName)))
 			.TextStyle(FAppStyle::Get(), "SmallText")
-			.ColorAndOpacity(FSlateColor(FLinearColor(0.5f, 0.5f, 0.55f)))
+			.ColorAndOpacity(FSlateColor(FClaudeTheme::TextMuted()))
 			.Visibility(ToolGroupCount == 1 ? EVisibility::Collapsed : EVisibility::Visible)
 		]
 
@@ -2037,19 +2064,19 @@ void SClaudeEditorWidget::HandleToolUseEvent(const FClaudeStreamEvent& Event)
 				SNew(STextBlock)
 				.Text(FText::FromString(TEXT("Resultado")))
 				.TextStyle(FAppStyle::Get(), "SmallText")
-				.ColorAndOpacity(FSlateColor(FLinearColor(0.4f, 0.4f, 0.4f)))
+				.ColorAndOpacity(FSlateColor(FClaudeTheme::TextFaint()))
 			]
 			.BodyContent()
 			[
 				SNew(SBorder)
 				.BorderImage(FAppStyle::GetBrush("ToolPanel.DarkGroupBorder"))
-				.BorderBackgroundColor(FLinearColor(0.06f, 0.06f, 0.06f, 1.0f))
+				.BorderBackgroundColor(FClaudeTheme::CodeBg())
 				.Padding(FMargin(8.0f, 6.0f))
 				[
 					SAssignNew(ResultText, STextBlock)
 					.Text(FText::GetEmpty())
 					.TextStyle(FAppStyle::Get(), "SmallText")
-					.ColorAndOpacity(FSlateColor(FLinearColor(0.6f, 0.6f, 0.6f)))
+					.ColorAndOpacity(FSlateColor(FClaudeTheme::TextMuted()))
 					.AutoWrapText(true)
 				]
 			]
@@ -2073,7 +2100,7 @@ void SClaudeEditorWidget::HandleToolResultEvent(const FClaudeStreamEvent& Event)
 	if (StatusLabelPtr && StatusLabelPtr->IsValid())
 	{
 		(*StatusLabelPtr)->SetText(FText::FromString(FString::Printf(TEXT("✓ %s concluído"), *ToolName)));
-		(*StatusLabelPtr)->SetColorAndOpacity(FSlateColor(FLinearColor(0.3f, 0.75f, 0.3f)));
+		(*StatusLabelPtr)->SetColorAndOpacity(FSlateColor(FClaudeTheme::Success()));
 	}
 
 	// Truncate large tool outputs so the expandable doesn't blow up the widget
@@ -2135,7 +2162,7 @@ void SClaudeEditorWidget::HandleResultEvent(const FClaudeStreamEvent& Event)
 		SNew(STextBlock)
 		.Text(FText::FromString(StatsText))
 		.TextStyle(FAppStyle::Get(), "SmallText")
-		.ColorAndOpacity(FSlateColor(FLinearColor(0.4f, 0.4f, 0.45f)))
+		.ColorAndOpacity(FSlateColor(FClaudeTheme::TextFaint()))
 	];
 }
 
@@ -2154,13 +2181,13 @@ void SClaudeEditorWidget::HandleRefusalEvent(const FClaudeStreamEvent& Event)
 	[
 		SNew(SBorder)
 		.BorderImage(FAppStyle::GetBrush("ToolPanel.DarkGroupBorder"))
-		.BorderBackgroundColor(FLinearColor(0.3f, 0.08f, 0.08f, 1.0f))
+		.BorderBackgroundColor(FClaudeTheme::ErrorBannerBg())
 		.Padding(FMargin(10.0f, 8.0f))
 		[
 			SNew(STextBlock)
 			.Text(FText::FromString(RefusalMessage))
 			.TextStyle(FAppStyle::Get(), "SmallText")
-			.ColorAndOpacity(FSlateColor(FLinearColor(1.0f, 0.5f, 0.5f)))
+			.ColorAndOpacity(FSlateColor(FClaudeTheme::ErrorBannerText()))
 			.AutoWrapText(true)
 		]
 	];
@@ -2198,7 +2225,7 @@ void SClaudeEditorWidget::UpdateToolGroupSummary()
 			ToolGroupSummaryText->SetText(FText::FromString(
 				FString::Printf(TEXT("✓ %s concluído"), *DisplayName)));
 			ToolGroupSummaryText->SetColorAndOpacity(
-				FSlateColor(FLinearColor(0.3f, 0.75f, 0.3f)));
+				FSlateColor(FClaudeTheme::Success()));
 		}
 		else
 		{
@@ -2213,7 +2240,7 @@ void SClaudeEditorWidget::UpdateToolGroupSummary()
 			ToolGroupSummaryText->SetText(FText::FromString(
 				FString::Printf(TEXT("✓ %d ferramentas concluídas"), ToolGroupCount)));
 			ToolGroupSummaryText->SetColorAndOpacity(
-				FSlateColor(FLinearColor(0.3f, 0.75f, 0.3f)));
+				FSlateColor(FClaudeTheme::Success()));
 		}
 		else
 		{
@@ -2345,13 +2372,13 @@ void SClaudeEditorWidget::ParseAndRenderCodeBlocks()
 				[
 					SNew(SBorder)
 					.BorderImage(FAppStyle::GetBrush("ToolPanel.DarkGroupBorder"))
-					.BorderBackgroundColor(FLinearColor(0.04f, 0.04f, 0.06f, 1.0f))
+					.BorderBackgroundColor(FClaudeTheme::CodeBg())
 					.Padding(FMargin(10.0f, 8.0f))
 					[
 						SNew(STextBlock)
 						.Text(FText::FromString(Section.Key))
 						.Font(FCoreStyle::GetDefaultFontStyle("Mono", SMarkdownWidget::CodeTextSize()))
-						.ColorAndOpacity(FSlateColor(FLinearColor(0.8f, 0.85f, 0.75f)))
+						.ColorAndOpacity(FSlateColor(FClaudeTheme::CodeText()))
 						.AutoWrapText(true)
 					]
 				];
@@ -2364,7 +2391,7 @@ void SClaudeEditorWidget::ParseAndRenderCodeBlocks()
 					SNew(STextBlock)
 					.Text(FText::FromString(Section.Key))
 					.TextStyle(&SMarkdownWidget::GetNormalTextStyle())
-					.ColorAndOpacity(FSlateColor(FLinearColor::White))
+					.ColorAndOpacity(FSlateColor(FClaudeTheme::TextPrimary()))
 					.AutoWrapText(true)
 				];
 			}

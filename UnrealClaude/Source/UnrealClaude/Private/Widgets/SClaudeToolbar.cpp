@@ -8,6 +8,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Misc/MessageDialog.h"
 #include "ClaudeCliVersion.h"
+#include "ClaudeTheme.h"
 #include "ClaudePluginVersion.h"
 #include "ClaudeReadOnlyMode.h"
 #include "Widgets/SWindow.h"
@@ -243,7 +244,7 @@ TSharedRef<SWidget> SClaudeToolbar::MakeChoicePicker(const FText& Caption, const
 		[
 			SNew(STextBlock)
 			.TextStyle(FAppStyle::Get(), "SmallText")
-			.ColorAndOpacity(FSlateColor(FLinearColor(0.7f, 0.7f, 0.75f)))
+			.ColorAndOpacity(FSlateColor(FClaudeTheme::TextSecondary()))
 			.Text_Lambda([Caption, ChoicesPtr, Current, ProjectDefault]()
 			{
 				const FString Value = Current.Get();
@@ -877,15 +878,15 @@ FSlateColor SClaudeToolbar::GetAuthBadgeColor() const
 
 	if (!FClaudeCodeRunner::IsClaudeAvailable())
 	{
-		return FSlateColor(FLinearColor(1.0f, 0.3f, 0.3f));
+		return FSlateColor(FClaudeTheme::Error());
 	}
 	if (!Status.bChecked || (Auth.IsWaitingForLogin() && !Status.bLoggedIn))
 	{
-		return FSlateColor(FLinearColor(1.0f, 0.8f, 0.0f));
+		return FSlateColor(FClaudeTheme::Caution());
 	}
 	return Status.bLoggedIn
-		? FSlateColor(FLinearColor(0.3f, 0.85f, 0.3f))
-		: FSlateColor(FLinearColor(1.0f, 0.3f, 0.3f));
+		? FSlateColor(FClaudeTheme::Success())
+		: FSlateColor(FClaudeTheme::Error());
 }
 
 #undef LOCTEXT_NAMESPACE

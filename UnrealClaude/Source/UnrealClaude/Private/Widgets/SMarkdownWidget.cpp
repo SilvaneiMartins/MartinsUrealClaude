@@ -2,6 +2,7 @@
 
 #include "SMarkdownWidget.h"
 #include "ClaudeEditorWidget.h"
+#include "ClaudeTheme.h"
 #include "Widgets/Text/STextBlock.h"
 #include "Widgets/Text/SRichTextBlock.h"
 #include "Widgets/Layout/SBox.h"
@@ -93,16 +94,12 @@ private:
 };
 
 // Static color definitions
-const FLinearColor SMarkdownWidget::HeadingColor = FLinearColor(0.85f, 0.85f, 0.9f);
-const FLinearColor SMarkdownWidget::LinkColor = FLinearColor(0.4f, 0.7f, 1.0f);
-const FLinearColor SMarkdownWidget::CodeBackgroundColor = FLinearColor(0.04f, 0.04f, 0.06f);
-const FLinearColor SMarkdownWidget::QuoteBackgroundColor = FLinearColor(0.08f, 0.08f, 0.10f);
-const FLinearColor SMarkdownWidget::QuoteAccentColor = FLinearColor(0.3f, 0.3f, 0.4f);
 
 float SMarkdownWidget::FontScale = 1.0f;
 FTextBlockStyle SMarkdownWidget::NormalTextStyle;
 FTextBlockStyle SMarkdownWidget::HeadingStyles[4];
 bool SMarkdownWidget::bStylesInitialized = false;
+bool SMarkdownWidget::bStylesLight = false;
 
 void SMarkdownWidget::SetFontScale(float InScale)
 {
@@ -120,14 +117,15 @@ void SMarkdownWidget::RefreshStyles()
     {
         HeadingStyles[i] = FTextBlockStyle()
             .SetFont(FCoreStyle::GetDefaultFontStyle("Bold", HeadingSizes[i]))
-            .SetColorAndOpacity(FSlateColor(HeadingColor));
+            .SetColorAndOpacity(FSlateColor(FClaudeTheme::Heading()));
     }
     bStylesInitialized = true;
+    bStylesLight = FClaudeTheme::IsLight();
 }
 
 const FTextBlockStyle& SMarkdownWidget::GetNormalTextStyle()
 {
-    if (!bStylesInitialized)
+    if (!bStylesInitialized || bStylesLight != FClaudeTheme::IsLight())
     {
         RefreshStyles();
     }
@@ -136,7 +134,7 @@ const FTextBlockStyle& SMarkdownWidget::GetNormalTextStyle()
 
 const FTextBlockStyle& SMarkdownWidget::GetHeadingStyle(int32 Level)
 {
-    if (!bStylesInitialized)
+    if (!bStylesInitialized || bStylesLight != FClaudeTheme::IsLight())
     {
         RefreshStyles();
     }
@@ -756,28 +754,28 @@ TSharedRef<SWidget> SMarkdownWidget::BuildParagraph(const FMarkdownElement& Elem
     // Bold decorator
     Decorators.Add(FStyleTextDecorator::Create(
         TEXT("Bold"),
-        FSlateColor(FLinearColor::White),
+        FSlateColor(FClaudeTheme::TextPrimary()),
         FCoreStyle::GetDefaultFontStyle("Bold", NormalTextSize())
     ));
 
     // Italic decorator
     Decorators.Add(FStyleTextDecorator::Create(
         TEXT("Italic"),
-        FSlateColor(FLinearColor::White),
+        FSlateColor(FClaudeTheme::TextPrimary()),
         FCoreStyle::GetDefaultFontStyle("Italic", NormalTextSize())
     ));
 
     // BoldItalic decorator
     Decorators.Add(FStyleTextDecorator::Create(
         TEXT("BoldItalic"),
-        FSlateColor(FLinearColor::White),
+        FSlateColor(FClaudeTheme::TextPrimary()),
         FCoreStyle::GetDefaultFontStyle("BoldItalic", NormalTextSize())
     ));
 
     // Inline code decorator
     Decorators.Add(FStyleTextDecorator::Create(
         TEXT("CodeInline"),
-        FSlateColor(FLinearColor(0.8f, 0.85f, 0.75f)),
+        FSlateColor(FClaudeTheme::CodeText()),
         FCoreStyle::GetDefaultFontStyle("Mono", CodeTextSize())
     ));
 
@@ -864,25 +862,25 @@ TSharedRef<SWidget> SMarkdownWidget::BuildHeading(const FMarkdownElement& Elemen
 
     Decorators.Add(FStyleTextDecorator::Create(
         TEXT("Bold"),
-        FSlateColor(HeadingColor),
+        FSlateColor(FClaudeTheme::Heading()),
         FCoreStyle::GetDefaultFontStyle("Bold", FontSize)
     ));
 
     Decorators.Add(FStyleTextDecorator::Create(
         TEXT("Italic"),
-        FSlateColor(HeadingColor),
+        FSlateColor(FClaudeTheme::Heading()),
         FCoreStyle::GetDefaultFontStyle("Italic", FontSize)
     ));
 
     Decorators.Add(FStyleTextDecorator::Create(
         TEXT("BoldItalic"),
-        FSlateColor(HeadingColor),
+        FSlateColor(FClaudeTheme::Heading()),
         FCoreStyle::GetDefaultFontStyle("BoldItalic", FontSize)
     ));
 
     Decorators.Add(FStyleTextDecorator::Create(
         TEXT("CodeInline"),
-        FSlateColor(FLinearColor(0.8f, 0.85f, 0.75f)),
+        FSlateColor(FClaudeTheme::CodeText()),
         FCoreStyle::GetDefaultFontStyle("Mono", FontSize - 1.0f)
     ));
 
@@ -918,9 +916,9 @@ TSharedRef<SWidget> SMarkdownWidget::BuildCodeBlock(const FMarkdownElement& Elem
     SplitCodeBlock(Element, LangTag, Content);
 
     // Code block styling - more distinct like table
-    const FLinearColor CodeBlockBorderColor = FLinearColor(0.35f, 0.35f, 0.40f);  // Visible border
-    const FLinearColor CodeBlockBgColor = FLinearColor(0.10f, 0.10f, 0.12f);      // Distinct background
-    const FLinearColor CodeBlockAccentColor = FLinearColor(0.15f, 0.22f, 0.30f);     // Accent bar color (dimmed blue)
+    const FLinearColor CodeBlockBorderColor = FClaudeTheme::CodeBorder();
+    const FLinearColor CodeBlockBgColor = FClaudeTheme::Surface();
+    const FLinearColor CodeBlockAccentColor = FClaudeTheme::CodeAccent();
 
     return SNew(SHorizontalBox)
 
@@ -966,7 +964,7 @@ TSharedRef<SWidget> SMarkdownWidget::BuildCodeBlock(const FMarkdownElement& Elem
                         SNew(STextBlock)
                         .Text(LangTag.IsEmpty() ? LOCTEXT("CodeBlockNoLanguage", "código") : FText::FromString(LangTag))
                         .Font(FCoreStyle::GetDefaultFontStyle("Mono", CodeTextSize() - 1.0f))
-                        .ColorAndOpacity(FSlateColor(FLinearColor(0.5f, 0.6f, 0.7f)))
+                        .ColorAndOpacity(FSlateColor(FClaudeTheme::CodeLabel()))
                     ]
 
                     + SHorizontalBox::Slot()
@@ -986,7 +984,7 @@ TSharedRef<SWidget> SMarkdownWidget::BuildCodeBlock(const FMarkdownElement& Elem
                     SNew(STextBlock)
                     .Text(FText::FromString(Content))
                     .Font(FCoreStyle::GetDefaultFontStyle("Mono", CodeTextSize()))
-                    .ColorAndOpacity(FSlateColor(FLinearColor(0.85f, 0.90f, 0.80f)))
+                    .ColorAndOpacity(FSlateColor(FClaudeTheme::CodeText()))
                     .AutoWrapText(true)
                 ]
             ]
@@ -1056,25 +1054,25 @@ TSharedRef<SWidget> SMarkdownWidget::BuildListItem(const FMarkdownElement& Eleme
 
     Decorators.Add(FStyleTextDecorator::Create(
         TEXT("Bold"),
-        FSlateColor(FLinearColor::White),
+        FSlateColor(FClaudeTheme::TextPrimary()),
         FCoreStyle::GetDefaultFontStyle("Bold", NormalTextSize())
     ));
 
     Decorators.Add(FStyleTextDecorator::Create(
         TEXT("Italic"),
-        FSlateColor(FLinearColor::White),
+        FSlateColor(FClaudeTheme::TextPrimary()),
         FCoreStyle::GetDefaultFontStyle("Italic", NormalTextSize())
     ));
 
     Decorators.Add(FStyleTextDecorator::Create(
         TEXT("BoldItalic"),
-        FSlateColor(FLinearColor::White),
+        FSlateColor(FClaudeTheme::TextPrimary()),
         FCoreStyle::GetDefaultFontStyle("BoldItalic", NormalTextSize())
     ));
 
     Decorators.Add(FStyleTextDecorator::Create(
         TEXT("CodeInline"),
-        FSlateColor(FLinearColor(0.8f, 0.85f, 0.75f)),
+        FSlateColor(FClaudeTheme::CodeText()),
         FCoreStyle::GetDefaultFontStyle("Mono", CodeTextSize())
     ));
 
@@ -1130,7 +1128,7 @@ TSharedRef<SWidget> SMarkdownWidget::BuildBlockQuote(const FMarkdownElement& Ele
     [
         SNew(SBorder)
         .BorderImage(FAppStyle::GetBrush("WhiteBrush"))
-        .BorderBackgroundColor(QuoteAccentColor)
+        .BorderBackgroundColor(FClaudeTheme::QuoteAccent())
         .Padding(FMargin(3.0f, 0.0f))
         [
             SNullWidget::NullWidget
@@ -1143,13 +1141,13 @@ TSharedRef<SWidget> SMarkdownWidget::BuildBlockQuote(const FMarkdownElement& Ele
     [
         SNew(SBorder)
         .BorderImage(FAppStyle::GetBrush("ToolPanel.DarkGroupBorder"))
-        .BorderBackgroundColor(QuoteBackgroundColor)
+        .BorderBackgroundColor(FClaudeTheme::QuoteBg())
         .Padding(FMargin(12.0f, 8.0f))
         [
             SNew(STextBlock)
             .Text(FText::FromString(Element.Content))
             .TextStyle(&GetNormalTextStyle())
-            .ColorAndOpacity(FSlateColor(FLinearColor(0.7f, 0.7f, 0.75f)))
+            .ColorAndOpacity(FSlateColor(FClaudeTheme::TextSecondary()))
             .AutoWrapText(true)
         ]
     ];
@@ -1169,10 +1167,10 @@ TSharedRef<SWidget> SMarkdownWidget::BuildTable(const FMarkdownElement& Element)
     }
 
     // Separator line color (visible grid lines)
-    const FLinearColor SeparatorColor = FLinearColor(0.25f, 0.25f, 0.30f);
-    const FLinearColor HeaderBgColor = FLinearColor(0.12f, 0.12f, 0.15f);
-    const FLinearColor RowBgColor1 = FLinearColor(0.06f, 0.06f, 0.08f);
-    const FLinearColor RowBgColor2 = FLinearColor(0.04f, 0.04f, 0.06f);
+    const FLinearColor SeparatorColor = FClaudeTheme::TableBorder();
+    const FLinearColor HeaderBgColor = FClaudeTheme::TableHeaderBg();
+    const FLinearColor RowBgColor1 = FClaudeTheme::TableRowBg();
+    const FLinearColor RowBgColor2 = FClaudeTheme::TableRowAltBg();
 
     // Use SGridPanel for proper column width alignment
     TSharedPtr<SGridPanel> GridPanel;
@@ -1180,10 +1178,10 @@ TSharedRef<SWidget> SMarkdownWidget::BuildTable(const FMarkdownElement& Element)
 
     // Create common decorators for all cells
     TArray<TSharedRef<ITextDecorator>> Decorators;
-    Decorators.Add(FStyleTextDecorator::Create(TEXT("Bold"), FSlateColor(FLinearColor::White), FCoreStyle::GetDefaultFontStyle("Bold", NormalTextSize())));
-    Decorators.Add(FStyleTextDecorator::Create(TEXT("Italic"), FSlateColor(FLinearColor::White), FCoreStyle::GetDefaultFontStyle("Italic", NormalTextSize())));
-    Decorators.Add(FStyleTextDecorator::Create(TEXT("BoldItalic"), FSlateColor(FLinearColor::White), FCoreStyle::GetDefaultFontStyle("BoldItalic", NormalTextSize())));
-    Decorators.Add(FStyleTextDecorator::Create(TEXT("CodeInline"), FSlateColor(FLinearColor(0.8f, 0.85f, 0.75f)), FCoreStyle::GetDefaultFontStyle("Mono", CodeTextSize())));
+    Decorators.Add(FStyleTextDecorator::Create(TEXT("Bold"), FSlateColor(FClaudeTheme::TextPrimary()), FCoreStyle::GetDefaultFontStyle("Bold", NormalTextSize())));
+    Decorators.Add(FStyleTextDecorator::Create(TEXT("Italic"), FSlateColor(FClaudeTheme::TextPrimary()), FCoreStyle::GetDefaultFontStyle("Italic", NormalTextSize())));
+    Decorators.Add(FStyleTextDecorator::Create(TEXT("BoldItalic"), FSlateColor(FClaudeTheme::TextPrimary()), FCoreStyle::GetDefaultFontStyle("BoldItalic", NormalTextSize())));
+    Decorators.Add(FStyleTextDecorator::Create(TEXT("CodeInline"), FSlateColor(FClaudeTheme::CodeText()), FCoreStyle::GetDefaultFontStyle("Mono", CodeTextSize())));
 
     // Build all cells
     for (int32 RowIdx = 0; RowIdx < Element.TableRows.Num(); ++RowIdx)
@@ -1226,7 +1224,7 @@ TSharedRef<SWidget> SMarkdownWidget::BuildTable(const FMarkdownElement& Element)
         .Padding(FMargin(1.0f))
         [
             SNew(SBorder)
-            .BorderBackgroundColor(FLinearColor(0.05f, 0.05f, 0.07f))
+            .BorderBackgroundColor(FClaudeTheme::CodeBg())
             .Padding(FMargin(0.0f))
             [
                 GridPanel.ToSharedRef()
@@ -1358,7 +1356,7 @@ TArray<FString> SMarkdownWidget::ParseTableRowCells(const FString& Line)
 TSharedRef<SWidget> SMarkdownWidget::BuildHorizontalRule()
 {
     return SNew(SSeparator)
-    .ColorAndOpacity(FSlateColor(FLinearColor(0.2f, 0.2f, 0.25f, 0.8f)));
+    .ColorAndOpacity(FSlateColor(FClaudeTheme::Rule()));
 }
 
 TSharedRef<SWidget> SMarkdownWidget::BuildInlineText(const FMarkdownElement& Element)
@@ -1369,33 +1367,33 @@ TSharedRef<SWidget> SMarkdownWidget::BuildInlineText(const FMarkdownElement& Ele
             return SNew(STextBlock)
                 .Text(FText::FromString(Element.Content))
                 .Font(FCoreStyle::GetDefaultFontStyle("Bold", NormalTextSize()))
-                .ColorAndOpacity(FSlateColor(FLinearColor::White))
+                .ColorAndOpacity(FSlateColor(FClaudeTheme::TextPrimary()))
                 .AutoWrapText(true);
 
         case EMarkdownElementType::Italic:
             return SNew(STextBlock)
                 .Text(FText::FromString(Element.Content))
                 .Font(FCoreStyle::GetDefaultFontStyle("Italic", NormalTextSize()))
-                .ColorAndOpacity(FSlateColor(FLinearColor::White))
+                .ColorAndOpacity(FSlateColor(FClaudeTheme::TextPrimary()))
                 .AutoWrapText(true);
 
         case EMarkdownElementType::BoldItalic:
             return SNew(STextBlock)
                 .Text(FText::FromString(Element.Content))
                 .Font(FCoreStyle::GetDefaultFontStyle("BoldItalic", NormalTextSize()))
-                .ColorAndOpacity(FSlateColor(FLinearColor::White))
+                .ColorAndOpacity(FSlateColor(FClaudeTheme::TextPrimary()))
                 .AutoWrapText(true);
 
         case EMarkdownElementType::InlineCode:
             return SNew(SBorder)
                 .BorderImage(FAppStyle::GetBrush("ToolPanel.DarkGroupBorder"))
-                .BorderBackgroundColor(CodeBackgroundColor)
+                .BorderBackgroundColor(FClaudeTheme::CodeBg())
                 .Padding(FMargin(2.0f, 1.0f))
                 [
                     SNew(STextBlock)
                     .Text(FText::FromString(Element.Content))
                     .Font(FCoreStyle::GetDefaultFontStyle("Mono", CodeTextSize()))
-                    .ColorAndOpacity(FSlateColor(FLinearColor(0.8f, 0.85f, 0.75f)))
+                    .ColorAndOpacity(FSlateColor(FClaudeTheme::CodeText()))
                 ];
 
         case EMarkdownElementType::Link:

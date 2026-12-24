@@ -204,16 +204,14 @@ private:
 
     static float FontScale;
 
-    static const FLinearColor HeadingColor;
-    static const FLinearColor LinkColor;
-    static const FLinearColor CodeBackgroundColor;
-    static const FLinearColor QuoteBackgroundColor;
-    static const FLinearColor QuoteAccentColor;
 
     // Cached styles (SRichTextBlock / STextBlock keep style pointers, so these must outlive the widgets)
     static FTextBlockStyle NormalTextStyle;
     static FTextBlockStyle HeadingStyles[4];
     static bool bStylesInitialized;
+
+    /** Theme variant the cached styles were built for (rebuilt when the editor theme changes) */
+    static bool bStylesLight;
 };
 
 /**
