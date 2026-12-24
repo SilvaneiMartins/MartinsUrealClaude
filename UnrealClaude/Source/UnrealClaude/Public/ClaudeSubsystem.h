@@ -95,6 +95,9 @@ public:
 	/** Clear conversation history */
 	void ClearHistory();
 
+	/** Drop the most recent exchange and save (regenerate / edit the last message) */
+	void RemoveLastExchange();
+
 	/** Reset session completely (clear in-memory history and delete session file from disk) */
 	void ResetSession();
 

@@ -104,6 +104,9 @@ public:
 	/** Attach a capture of the PIE or level viewport as an image. Returns false (with a notification) on failure. */
 	bool AttachViewportCapture();
 
+	/** Put back the images and chips of a sent message ("Editar"); images that were cleaned up are skipped */
+	void RestoreAttachments(const TArray<FString>& ImagePaths, const TArray<FComposerContextItem>& Items);
+
 	/** Set focus to the input text box (for IME support) */
 	void SetFocusToInputBox();
 

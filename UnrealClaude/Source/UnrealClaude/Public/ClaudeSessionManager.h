@@ -36,6 +36,9 @@ public:
 	/** Add a new exchange to history; DisplayPrompt is what the chat bubble showed (empty = Prompt) */
 	void AddExchange(const FString& Prompt, const FString& Response, const FString& DisplayPrompt = FString());
 
+	/** Drop the most recent exchange; false when the history is empty */
+	bool RemoveLastExchange();
+
 	/** Remember the model of the current conversation (saved with it) */
 	void SetModel(const FString& InModel) { Model = InModel; }
 

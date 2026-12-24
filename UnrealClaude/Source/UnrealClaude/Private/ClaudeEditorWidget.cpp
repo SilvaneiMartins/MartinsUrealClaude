@@ -150,6 +150,45 @@ FReply SRightClickDragBox::OnMouseWheel(const FGeometry& MyGeometry, const FPoin
 	return FReply::Unhandled();
 }
 
+/** What "Editar" / "Regenerar" need to undo and repeat the last message */
+struct FLastChatExchange
+{
+	/** MessageHistory index of the user bubble (the reply is the next entry) */
+	int32 HistoryIndex = INDEX_NONE;
+
+	/** What the user typed, plus the attachments it went with */
+	FString TypedText;
+	TArray<FString> ImagePaths;
+	TArray<FComposerContextItem> ContextItems;
+
+	/** Exactly what was sent, and what the bubble showed */
+	FString Prompt;
+	FString DisplayMessage;
+
+	/** True once the reply was stored in the conversation history (only successful replies are) */
+	bool bSaved = false;
+};
+
+namespace
+{
+	/** Small gray text button, same look as SCopyButton */
+	TSharedRef<SWidget> MakeMessageActionButton(const FText& Label, const FText& Tooltip, TFunction<void()> OnClick)
+	{
+		return SNew(SButton)
+			.ButtonStyle(FAppStyle::Get(), "SimpleButton")
+			.ContentPadding(FMargin(4.0f, 1.0f))
+			.IsFocusable(false)
+			.ToolTipText(Tooltip)
+			.OnClicked_Lambda([OnClick]() { OnClick(); return FReply::Handled(); })
+			[
+				SNew(STextBlock)
+				.Text(Label)
+				.TextStyle(FAppStyle::Get(), "SmallText")
+				.ColorAndOpacity(FSlateColor(FLinearColor(0.6f, 0.6f, 0.65f)))
+			];
+	}
+}
+
 // ============================================================================
 // SChatMessage
 // ============================================================================
@@ -167,6 +206,7 @@ void SChatMessage::Construct(const FArguments& InArgs)
 		: FLinearColor(0.9f, 0.6f, 0.3f);  // Warm orange
 
 	FString RoleLabel = bIsUser ? TEXT("Você") : TEXT("Claude");
+	const TSharedRef<SWidget> Actions = InArgs._Actions.IsValid() ? InArgs._Actions.ToSharedRef() : SNullWidget::NullWidget;
 
 	// Claude messages render through SMarkdownWidget; user messages stay plain text
 	TSharedPtr<SWidget> ContentWidget;
@@ -223,8 +263,18 @@ void SChatMessage::Construct(const FArguments& InArgs)
 				.HAlign(HAlign_Right)
 				.Padding(0.0f, 2.0f, 4.0f, 0.0f)
 				[
-					SNew(SCopyButton)
-					.OnGetText_Lambda([Message]() { return Message; })
+					SNew(SHorizontalBox)
+					+ SHorizontalBox::Slot()
+					.AutoWidth()
+					[
+						Actions
+					]
+					+ SHorizontalBox::Slot()
+					.AutoWidth()
+					[
+						SNew(SCopyButton)
+						.OnGetText_Lambda([Message]() { return Message; })
+					]
 				]
 			]
 		];
@@ -250,6 +300,13 @@ void SChatMessage::Construct(const FArguments& InArgs)
 				.Text(FText::FromString(FString::Printf(TEXT("✦ %s"), *RoleLabel)))
 				.TextStyle(FAppStyle::Get(), "SmallText")
 				.ColorAndOpacity(FSlateColor(RoleLabelColor))
+			]
+
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			[
+				Actions
 			]
 
 			+ SHorizontalBox::Slot()
@@ -777,6 +834,7 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildStatusBar()
 void SClaudeEditorWidget::AddMessage(const FString& Message, bool bIsUser)
 {
 	// MessageHistory drives RebuildChatDisplay when selection mode toggles
+	const int32 Index = MessageHistory.Num();
 	MessageHistory.Add(TPair<FString, bool>(Message, bIsUser));
 	bHasUserMessages |= bIsUser;
 
@@ -805,6 +863,7 @@ void SClaudeEditorWidget::AddMessage(const FString& Message, bool bIsUser)
 			.IsUser(bIsUser)
 			.bRenderMarkdown(!bIsUser)  // Enable Markdown rendering for Claude messages
 			.bSelectionMode_Lambda([this, bIsUser]() { return bSelectionMode && !bIsUser; })  // Dynamic: only for Claude messages
+			.Actions(MakeMessageActions(Index, bIsUser))
 		];
 
 		// Only scroll to bottom if we were already there
@@ -851,6 +910,7 @@ void SClaudeEditorWidget::RebuildChatMessages()
 			.IsUser(bIsUser)
 			.bRenderMarkdown(!bIsUser)
 			.bSelectionMode_Lambda([this, bIsUser]() { return bSelectionMode && !bIsUser; })
+			.Actions(MakeMessageActions(i, bIsUser))
 		];
 	}
 
@@ -883,25 +943,9 @@ void SClaudeEditorWidget::SendMessage()
 		return;
 	}
 
-	if (!IsClaudeAvailable())
+	// Typed text is kept in the box when this fails, so nothing is lost
+	if (!CanStartRequest())
 	{
-		AddMessage(TEXT("A CLI do Claude não está disponível. Instale-a primeiro: npm install -g @anthropic-ai/claude-code"), false);
-		return;
-	}
-
-	// Typed text is kept in the box in both cases below so nothing is lost
-	const FClaudeAuthStatus& AuthStatus = FClaudeAuthManager::Get().GetStatus();
-	if (AuthStatus.bChecked && !AuthStatus.bLoggedIn)
-	{
-		AddMessage(TEXT("⚠️ Você não está autenticado no Claude Code. Use **Entrar** no topo do painel e tente novamente."), false);
-		return;
-	}
-
-	const IClaudeRunner* Runner = FClaudeCodeSubsystem::Get().GetRunner();
-	// bCancelPending clears when the cancelled request's completion arrives (the runner always reports one)
-	if (bCancelPending || (Runner && Runner->IsExecuting()))
-	{
-		AddMessage(TEXT("Aguarde um instante: a requisição anterior ainda está sendo encerrada."), false);
 		return;
 	}
 
@@ -946,11 +990,19 @@ void SClaudeEditorWidget::SendMessage()
 		ContextBlock += Item.PromptContext + TEXT("\n");
 	}
 
-	AddMessage(DisplayMessage, true);
-
 	// Image-only sends still need a prompt or the API rejects the request
 	FString Prompt = bHasText ? CurrentInputText : TEXT("Please analyze this image.");
 	Prompt = ContextBlock + Prompt;
+
+	LastExchange = MakeShared<FLastChatExchange>();
+	LastExchange->HistoryIndex = MessageHistory.Num();
+	LastExchange->TypedText = CurrentInputText;
+	LastExchange->ImagePaths = ImagePaths;
+	LastExchange->ContextItems = ContextItems;
+	LastExchange->Prompt = Prompt;
+	LastExchange->DisplayMessage = DisplayMessage;
+
+	AddMessage(DisplayMessage, true);
 
 	if (InputArea.IsValid())
 	{
@@ -962,6 +1014,36 @@ void SClaudeEditorWidget::SendMessage()
 		InputArea->ClearText();
 	}
 
+	StartRequest(Prompt, ImagePaths, DisplayMessage);
+}
+
+bool SClaudeEditorWidget::CanStartRequest()
+{
+	if (!IsClaudeAvailable())
+	{
+		AddMessage(TEXT("A CLI do Claude não está disponível. Instale-a primeiro: npm install -g @anthropic-ai/claude-code"), false);
+		return false;
+	}
+
+	const FClaudeAuthStatus& AuthStatus = FClaudeAuthManager::Get().GetStatus();
+	if (AuthStatus.bChecked && !AuthStatus.bLoggedIn)
+	{
+		AddMessage(TEXT("⚠️ Você não está autenticado no Claude Code. Use **Entrar** no topo do painel e tente novamente."), false);
+		return false;
+	}
+
+	const IClaudeRunner* Runner = FClaudeCodeSubsystem::Get().GetRunner();
+	// bCancelPending clears when the cancelled request's completion arrives (the runner always reports one)
+	if (bCancelPending || (Runner && Runner->IsExecuting()))
+	{
+		AddMessage(TEXT("Aguarde um instante: a requisição anterior ainda está sendo encerrada."), false);
+		return false;
+	}
+	return true;
+}
+
+void SClaudeEditorWidget::StartRequest(const FString& Prompt, const TArray<FString>& ImagePaths, const FString& DisplayMessage)
+{
 	bIsWaitingForResponse = true;
 
 	// Everything Claude changes in the editor during this response becomes one Ctrl+Z step
@@ -990,6 +1072,106 @@ void SClaudeEditorWidget::SendMessage()
 	{
 		OnClaudeResponse(TEXT("Não foi possível iniciar o Claude. Veja o Output Log (LogUnrealClaude) para detalhes."), false);
 	}
+}
+
+bool SClaudeEditorWidget::CanRetryMessage(int32 Index, bool bIsUser) const
+{
+	return LastExchange.IsValid() && !bIsWaitingForResponse && !bCancelPending
+		&& Index == LastExchange->HistoryIndex + (bIsUser ? 0 : 1);
+}
+
+TSharedRef<SWidget> SClaudeEditorWidget::MakeMessageActions(int32 Index, bool bIsUser)
+{
+	TSharedRef<SWidget> Button = bIsUser
+		? MakeMessageActionButton(
+			LOCTEXT("EditMessage", "Editar"),
+			LOCTEXT("EditMessageTip", "Remover esta mensagem e a resposta e devolver o texto (com imagens e anexos) para a caixa de mensagem. O que o Claude já alterou no editor não é desfeito (use Ctrl+Z)."),
+			[this]() { EditLastMessage(); })
+		: MakeMessageActionButton(
+			LOCTEXT("RegenerateResponse", "Regenerar"),
+			LOCTEXT("RegenerateResponseTip", "Pedir outra resposta para a mesma mensagem. O que o Claude já alterou no editor não é desfeito (use Ctrl+Z)."),
+			[this]() { RegenerateLastResponse(); });
+
+	return SNew(SBox)
+		.Visibility_Lambda([this, Index, bIsUser]()
+		{
+			return CanRetryMessage(Index, bIsUser) ? EVisibility::Visible : EVisibility::Collapsed;
+		})
+		[
+			Button
+		];
+}
+
+void SClaudeEditorWidget::RemoveMessagesFrom(int32 Index)
+{
+	if (Index < 0 || Index >= MessageHistory.Num())
+	{
+		return;
+	}
+
+	// Every bubble but the first has a spacer slot before it, so bubble Index starts at slot 2 * Index - 1
+	if (ChatMessagesBox.IsValid())
+	{
+		const int32 FirstSlot = Index == 0 ? 0 : 2 * Index - 1;
+		FChildren* Children = ChatMessagesBox->GetChildren();
+		while (ChatMessagesBox->NumSlots() > FirstSlot)
+		{
+			ChatMessagesBox->RemoveSlot(Children->GetChildAt(ChatMessagesBox->NumSlots() - 1));
+		}
+	}
+
+	MessageHistory.SetNum(Index);
+	bHasUserMessages = MessageHistory.ContainsByPredicate([](const TPair<FString, bool>& Entry) { return Entry.Value; });
+}
+
+void SClaudeEditorWidget::RegenerateLastResponse()
+{
+	if (!CanRetryMessage(LastExchange.IsValid() ? LastExchange->HistoryIndex + 1 : INDEX_NONE, false) || !CanStartRequest())
+	{
+		return;
+	}
+
+	if (LastExchange->bSaved)
+	{
+		FClaudeCodeSubsystem::Get().RemoveLastExchange();
+		LastExchange->bSaved = false;
+	}
+	RemoveMessagesFrom(LastExchange->HistoryIndex + 1);
+
+	// Pasted/captured images are cleaned up after an hour; send what is still there
+	TArray<FString> ImagePaths = LastExchange->ImagePaths;
+	ImagePaths.RemoveAll([](const FString& Path) { return !FPaths::FileExists(Path); });
+
+	StartRequest(LastExchange->Prompt, ImagePaths, LastExchange->DisplayMessage);
+}
+
+void SClaudeEditorWidget::EditLastMessage()
+{
+	if (!CanRetryMessage(LastExchange.IsValid() ? LastExchange->HistoryIndex : INDEX_NONE, true) || !InputArea.IsValid())
+	{
+		return;
+	}
+
+	const bool bHasDraft = !CurrentInputText.TrimStartAndEnd().IsEmpty() || InputArea->HasAttachedImages() || InputArea->GetContextItems().Num() > 0;
+	if (bHasDraft && FMessageDialog::Open(EAppMsgType::YesNo,
+		LOCTEXT("ConfirmReplaceDraft", "A caixa de mensagem já tem um rascunho. Substituí-lo pela mensagem que você vai editar?")) != EAppReturnType::Yes)
+	{
+		return;
+	}
+
+	const TSharedPtr<FLastChatExchange> Exchange = LastExchange;
+	LastExchange.Reset();
+	if (Exchange->bSaved)
+	{
+		FClaudeCodeSubsystem::Get().RemoveLastExchange();
+	}
+	RemoveMessagesFrom(Exchange->HistoryIndex);
+
+	InputArea->ClearText();
+	InputArea->SetText(Exchange->TypedText);
+	CurrentInputText = Exchange->TypedText;
+	InputArea->RestoreAttachments(Exchange->ImagePaths, Exchange->ContextItems);
+	InputArea->SetFocusToInputBox();
 }
 
 void SClaudeEditorWidget::RunCommand(const FComposerCommandInvocation& Command)
@@ -1086,6 +1268,12 @@ void SClaudeEditorWidget::RunCommand(const FComposerCommandInvocation& Command)
 
 void SClaudeEditorWidget::OnClaudeResponse(const FString& Response, bool bSuccess)
 {
+	// The subsystem stores every successful reply, even one that arrives after a cancel
+	if (bSuccess && LastExchange.IsValid())
+	{
+		LastExchange->bSaved = true;
+	}
+
 	if (bCancelPending)
 	{
 		// Late completion of a request the user already cancelled; the bubble was finalized in CancelRequest
@@ -1137,6 +1325,7 @@ void SClaudeEditorWidget::OnClaudeResponse(const FString& Response, bool bSucces
 
 void SClaudeEditorWidget::ClearChat()
 {
+	LastExchange.Reset();
 	if (ChatMessagesBox.IsValid())
 	{
 		ChatMessagesBox->ClearChildren();
@@ -1177,7 +1366,13 @@ void SClaudeEditorWidget::CancelRequest()
 			.ColorAndOpacity(FSlateColor(FLinearColor(0.9f, 0.6f, 0.3f)))
 		];
 	}
+	const int32 CancelledIndex = StreamingHistoryIndex;
 	FinalizeStreamingResponse();
+	if (MessageHistory.IsValidIndex(CancelledIndex))
+	{
+		FString& Text = MessageHistory[CancelledIndex].Key;
+		Text += (Text.IsEmpty() ? TEXT("") : TEXT("\n\n")) + LOCTEXT("RequestCancelled", "Cancelado pelo usuário.").ToString();
+	}
 	StreamingResponse.Empty();
 }
 
@@ -1244,6 +1439,7 @@ void SClaudeEditorWidget::DeleteConversation(const FString& ConversationId)
 
 void SClaudeEditorWidget::ShowLoadedConversation(const FString& Header)
 {
+	LastExchange.Reset();
 	FClaudeCodeSubsystem& Subsystem = FClaudeCodeSubsystem::Get();
 
 	if (ChatMessagesBox.IsValid())
@@ -1274,6 +1470,7 @@ void SClaudeEditorWidget::ShowLoadedConversation(const FString& Header)
 
 void SClaudeEditorWidget::NewSession()
 {
+	LastExchange.Reset();
 	if (ChatMessagesBox.IsValid())
 	{
 		ChatMessagesBox->ClearChildren();
@@ -1386,6 +1583,7 @@ void SClaudeEditorWidget::ResetStreamingState()
 	ToolGroupCallIds.Empty();
 	StreamingToolCallCount = 0;
 	LastResultStats.Empty();
+	StreamingHistoryIndex = INDEX_NONE;
 }
 
 void SClaudeEditorWidget::StartStreamingResponse()
@@ -1395,6 +1593,10 @@ void SClaudeEditorWidget::StartStreamingResponse()
 
 	if (ChatMessagesBox.IsValid())
 	{
+		// Reserved now so later notices (e.g. /modelo while streaming) keep bubble order; text is set on finalize
+		StreamingHistoryIndex = MessageHistory.Num();
+		MessageHistory.Add(TPair<FString, bool>(FString(), false));
+
 		if (ChatMessagesBox->NumSlots() > 0)
 		{
 			ChatMessagesBox->AddSlot()
@@ -1430,6 +1632,13 @@ void SClaudeEditorWidget::StartStreamingResponse()
 				.Text(FText::FromString(TEXT("✦ Claude")))
 				.TextStyle(FAppStyle::Get(), "SmallText")
 				.ColorAndOpacity(FSlateColor(FLinearColor(0.9f, 0.6f, 0.3f)))
+			]
+
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			[
+				MakeMessageActions(StreamingHistoryIndex, false)
 			]
 
 			+ SHorizontalBox::Slot()
@@ -1569,6 +1778,13 @@ void SClaudeEditorWidget::FinalizeStreamingResponse()
 		*StreamingCopyTextRef = StreamingResponse.IsEmpty() ? CurrentSegmentText : StreamingResponse;
 	}
 	StreamingCopyTextRef.Reset();
+
+	// So a rebuild (A-/A+) redraws this reply instead of dropping it
+	if (MessageHistory.IsValidIndex(StreamingHistoryIndex))
+	{
+		MessageHistory[StreamingHistoryIndex].Key = StreamingResponse.IsEmpty() ? CurrentSegmentText : StreamingResponse;
+	}
+	StreamingHistoryIndex = INDEX_NONE;
 
 	// Render each segment in its own container so text appears before/after tool blocks in the right order
 	for (int32 i = 0; i < TextSegmentContainers.Num() && i < AllTextSegments.Num(); ++i)

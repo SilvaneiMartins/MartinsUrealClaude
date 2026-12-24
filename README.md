@@ -278,6 +278,15 @@ Digite `/` no começo da caixa de mensagem para ver os comandos. Eles rodam no e
 
 As setas escolhem, **Enter** roda o comando (em `/modelo` e `/esforço`, mostra as opções), **Tab** só completa e **Esc** fecha. Os nomes ignoram maiúsculas e acentos (`/esforco` funciona) e também aceitam os nomes em inglês (`/model`, `/effort`, `/new`, `/clear`...). Um texto que não é comando, como `/Game/Maps/Principal`, vai para o Claude normalmente. `/modelo`, `/esforço`, `/log` e `/seleção` funcionam mesmo enquanto o Claude responde.
 
+### Regenerar e editar a última mensagem
+
+Depois que o Claude termina de responder, aparecem dois botões ao lado de **Copiar**:
+
+- **Regenerar**, na última resposta do Claude: pede outra resposta para a mesma mensagem, com o mesmo contexto e as mesmas imagens. Também serve para tentar de novo depois de um erro ou de parar a resposta.
+- **Editar**, na sua última mensagem: tira a mensagem e a resposta do chat e devolve o texto, as imagens e os anexos para a caixa de mensagem, para você ajustar e enviar de novo. Se a caixa já tiver um rascunho, o painel pergunta antes de substituí-lo.
+
+Nos dois casos, a troca antiga sai do histórico da conversa, então o Claude não a vê na próxima mensagem. O que ele já alterou no editor não é desfeito: use **Ctrl+Z** para isso. Os botões aparecem só para mensagens enviadas no painel aberto, não para conversas abertas pelo **Histórico**.
+
 ## Recursos
 
 ### Histórico de conversas
@@ -478,7 +487,7 @@ Os testes verificam a ponte sem exigir que o Unreal Editor esteja em execução.
 
 ### Testes de automação do plugin
 
-O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
+O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o histórico da conversa (`UnrealClaude.Session`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
 
 No editor, abra **Tools → Session Frontend → Automation** e filtre por `UnrealClaude`. Para rodar sem abrir janela, com o editor fechado:
 

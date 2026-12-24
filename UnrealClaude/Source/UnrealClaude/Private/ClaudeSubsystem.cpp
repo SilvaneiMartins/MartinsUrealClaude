@@ -213,6 +213,14 @@ void FClaudeCodeSubsystem::ClearHistory()
 	}
 }
 
+void FClaudeCodeSubsystem::RemoveLastExchange()
+{
+	if (SessionManager.IsValid() && SessionManager->RemoveLastExchange())
+	{
+		SessionManager->SaveSession();
+	}
+}
+
 void FClaudeCodeSubsystem::ResetSession()
 {
 	if (SessionManager.IsValid())

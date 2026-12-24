@@ -105,6 +105,20 @@ void FClaudeSessionManager::AddExchange(const FString& Prompt, const FString& Re
 	}
 }
 
+bool FClaudeSessionManager::RemoveLastExchange()
+{
+	if (ConversationHistory.Num() == 0)
+	{
+		return false;
+	}
+	ConversationHistory.Pop();
+	if (DisplayPrompts.Num() > ConversationHistory.Num())
+	{
+		DisplayPrompts.SetNum(ConversationHistory.Num());
+	}
+	return true;
+}
+
 void FClaudeSessionManager::ClearHistory()
 {
 	ConversationHistory.Empty();

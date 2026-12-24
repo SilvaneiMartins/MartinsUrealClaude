@@ -1450,6 +1450,22 @@ bool SClaudeInputArea::AttachViewportCapture()
 	return true;
 }
 
+void SClaudeInputArea::RestoreAttachments(const TArray<FString>& ImagePaths, const TArray<FComposerContextItem>& Items)
+{
+	for (const FString& Path : ImagePaths)
+	{
+		if (AttachedImagePaths.Num() < UnrealClaudeConstants::ClipboardImage::MaxImagesPerMessage
+			&& !AttachedImagePaths.Contains(Path) && FPaths::FileExists(Path))
+		{
+			AddAttachedImage(Path);
+		}
+	}
+	for (const FComposerContextItem& Item : Items)
+	{
+		AddContextItem(Item);
+	}
+}
+
 void SClaudeInputArea::AddAttachedImage(const FString& SavedPath)
 {
 	AttachedImagePaths.Add(SavedPath);

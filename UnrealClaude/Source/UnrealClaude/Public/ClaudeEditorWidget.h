@@ -15,6 +15,7 @@ class SExpandableArea;
 class SMarkdownWidget;
 class STextBlock;
 struct FComposerCommandInvocation;
+struct FLastChatExchange;
 
 /**
  * Helper widget that wraps a scroll box and provides right-click drag scrolling
@@ -86,6 +87,8 @@ public:
 		SLATE_ARGUMENT(bool, IsUser)
 		SLATE_ARGUMENT(bool, bRenderMarkdown)
 		SLATE_ATTRIBUTE(bool, bSelectionMode)
+		/** Extra buttons shown beside "Copiar" (e.g. "Editar" / "Regenerar") */
+		SLATE_ARGUMENT(TSharedPtr<SWidget>, Actions)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
@@ -158,6 +161,27 @@ private:
 	/** Run a "/" command typed in the composer; the command line is consumed like a sent prompt */
 	void RunCommand(const FComposerCommandInvocation& Command);
 
+	/** CLI installed, logged in and idle; otherwise explains why in the chat */
+	bool CanStartRequest();
+
+	/** Stream a reply for an already displayed user message */
+	void StartRequest(const FString& Prompt, const TArray<FString>& ImagePaths, const FString& DisplayMessage);
+
+	/** "Regenerar": drop the last reply and ask again with the same prompt, context and images */
+	void RegenerateLastResponse();
+
+	/** "Editar": drop the last exchange and put its text, images and chips back in the composer */
+	void EditLastMessage();
+
+	/** True when the message at MessageHistory[Index] shows the "Editar" (user) or "Regenerar" (Claude) button */
+	bool CanRetryMessage(int32 Index, bool bIsUser) const;
+
+	/** "Editar" / "Regenerar" button for the message at MessageHistory[Index] */
+	TSharedRef<SWidget> MakeMessageActions(int32 Index, bool bIsUser);
+
+	/** Remove MessageHistory[Index] and everything after it from the chat */
+	void RemoveMessagesFrom(int32 Index);
+
 	/** Clear chat history */
 	void ClearChat();
 
@@ -204,7 +228,8 @@ private:
 	/** Stored Claude message widgets for updating selection mode */
 	TArray<TSharedPtr<SMarkdownWidget>> ClaudeMessageWidgets;
 
-	/** Stored message texts for rebuilding on mode change */
+	/** Stored message texts for rebuilding on mode change; one entry per chat bubble, in order
+	 *  (the streaming bubble reserves its entry when it starts) */
 	TArray<TPair<FString, bool>> MessageHistory;  // Message text + IsUser flag
 
 	/** Current input text */
@@ -304,6 +329,12 @@ private:
 
 	/** True once the user has sent a message in this conversation (hides the suggestions) */
 	bool bHasUserMessages = false;
+
+	/** Last message sent from this panel, for "Editar" / "Regenerar" (null after a new / loaded conversation) */
+	TSharedPtr<FLastChatExchange> LastExchange;
+
+	/** MessageHistory entry of the streaming bubble, filled with the reply text on finalize */
+	int32 StreamingHistoryIndex = INDEX_NONE;
 
 	/** Handle streaming progress from Claude (legacy, still used for accumulation) */
 	void OnClaudeProgress(const FString& PartialOutput);
