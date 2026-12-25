@@ -1273,7 +1273,7 @@ void SClaudeEditorWidget::RunCommand(const FComposerCommandInvocation& Command)
 	switch (Command.Command->Id)
 	{
 	case EComposerCommand::Help:
-		AddMessage(FComposerCommands::MakeHelpText(), false);
+		AddMessage(FComposerCommands::MakeHelpText() + TEXT("\n\nPara todas as funções do painel, use o botão **Ajuda** na barra do topo (**?** com o painel estreito)."), false);
 		break;
 
 	case EComposerCommand::New:

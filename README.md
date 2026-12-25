@@ -199,6 +199,12 @@ Para obter instruções completas, consulte [INSTALL_LINUX.md](INSTALL_LINUX.md)
 
 No menu do editor, selecione **Tools → Martins Unreal Claude**, ou pressione `Ctrl+Shift+Y` em qualquer lugar do Level Editor. O atalho pode ser trocado em **Editor Preferences → Keyboard Shortcuts → Unreal Claude**.
 
+### Ajuda dentro do editor
+
+O botão **Ajuda**, na barra do painel (**?** com o painel estreito), abre uma janela com perguntas e respostas sobre o que cada botão, menu e comando faz. Clique numa pergunta para ver a resposta, ou use a busca no topo, que ignora acentos. A janela pode ficar aberta enquanto você usa o editor.
+
+As mudanças de cada versão estão no [CHANGELOG.md](CHANGELOG.md).
+
 ### Exemplos de solicitações
 
 ```text
@@ -599,7 +605,7 @@ Os testes verificam a ponte sem exigir que o Unreal Editor esteja em execução.
 
 ### Testes de automação do plugin
 
-O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o resumo do Blueprint aberto (`UnrealClaude.Composer.OpenBlueprint`), o modo somente leitura (`UnrealClaude.ReadOnlyMode`), a prévia de diff (`UnrealClaude.FileDiff`), a ferramenta de Widget Blueprints (`UnrealClaude.MCP.Tools.Widget`), a de Data Tables e Data Assets (`UnrealClaude.MCP.Tools.Data`), a de Niagara (`UnrealClaude.MCP.Tools.Niagara`), a de Live Coding (`UnrealClaude.MCP.Tools.LiveCoding`), o histórico e a exportação da conversa (`UnrealClaude.Session`), os blocos de código do Markdown (`UnrealClaude.Markdown.CodeBlocks`), a formatação inline do Markdown (`UnrealClaude.Markdown.Inline`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`) e a do plugin (`UnrealClaude.PluginVersion`), as configurações (`UnrealClaude.Settings`), a paleta clara e escura com checagem de contraste (`UnrealClaude.Theme`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
+O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o resumo do Blueprint aberto (`UnrealClaude.Composer.OpenBlueprint`), o modo somente leitura (`UnrealClaude.ReadOnlyMode`), a prévia de diff (`UnrealClaude.FileDiff`), a ferramenta de Widget Blueprints (`UnrealClaude.MCP.Tools.Widget`), a de Data Tables e Data Assets (`UnrealClaude.MCP.Tools.Data`), a de Niagara (`UnrealClaude.MCP.Tools.Niagara`), a de Live Coding (`UnrealClaude.MCP.Tools.LiveCoding`), o histórico e a exportação da conversa (`UnrealClaude.Session`), os blocos de código do Markdown (`UnrealClaude.Markdown.CodeBlocks`), a formatação inline do Markdown (`UnrealClaude.Markdown.Inline`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`) e a do plugin (`UnrealClaude.PluginVersion`), as configurações (`UnrealClaude.Settings`), a paleta clara e escura com checagem de contraste (`UnrealClaude.Theme`), a janela de ajuda (`UnrealClaude.Help`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
 
 No editor, abra **Tools → Session Frontend → Automation** e filtre por `UnrealClaude`. Para rodar sem abrir janela, com o editor fechado:
 

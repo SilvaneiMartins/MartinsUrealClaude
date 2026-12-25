@@ -23,7 +23,7 @@ struct FClaudeToolbarChoice
 /**
  * Toolbar widget for Claude Editor (single row):
  * title, authentication status + account menu, new conversation and an overflow menu
- * (context toggles, refresh, restore, clear, view mode).
+ * (context toggles, refresh, restore, clear, view mode) and the help window.
  * Model / effort pickers live in the input composer (see MakeChoicePicker).
  */
 class SClaudeToolbar : public SCompoundWidget
@@ -89,6 +89,9 @@ private:
 
 	/** "Assunto desta conversa", "+ Novo assunto..." and "Excluir assunto" */
 	void AddTopicActions(class FMenuBuilder& MenuBuilder, const TArray<FString>& Topics) const;
+
+	/** Tighter buttons in the compact layout, so the row fits a panel docked beside Details */
+	FMargin GetButtonPadding() const;
 
 	FText GetAuthBadgeText() const;
 	FSlateColor GetAuthBadgeColor() const;

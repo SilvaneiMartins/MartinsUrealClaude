@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "SClaudeToolbar.h"
+#include "SClaudeHelp.h"
 #include "ClaudeAuthManager.h"
 #include "ClaudeCodeRunner.h"
 #include "ClaudeSubsystem.h"
@@ -160,6 +161,7 @@ void SClaudeToolbar::Construct(const FArguments& InArgs)
 			[
 				SNew(SButton)
 				.Text(LOCTEXT("FontSmaller", "A−"))
+				.ContentPadding(this, &SClaudeToolbar::GetButtonPadding)
 				.IsEnabled_Lambda([this]() { return bFontButtonsEnabled.Get(); })
 				.ToolTipText(LOCTEXT("FontSmallerTip", "Diminuir o texto das respostas do Claude"))
 				.OnClicked_Lambda([this]() { OnFontSmaller.ExecuteIfBound(); return FReply::Handled(); })
@@ -172,6 +174,7 @@ void SClaudeToolbar::Construct(const FArguments& InArgs)
 			[
 				SNew(SButton)
 				.Text(LOCTEXT("FontLarger", "A+"))
+				.ContentPadding(this, &SClaudeToolbar::GetButtonPadding)
 				.IsEnabled_Lambda([this]() { return bFontButtonsEnabled.Get(); })
 				.ToolTipText(LOCTEXT("FontLargerTip", "Aumentar o texto das respostas do Claude"))
 				.OnClicked_Lambda([this]() { OnFontLarger.ExecuteIfBound(); return FReply::Handled(); })
@@ -183,7 +186,8 @@ void SClaudeToolbar::Construct(const FArguments& InArgs)
 			.Padding(6.0f, 0.0f, 4.0f, 0.0f)
 			[
 				SNew(SButton)
-				.Text_Lambda([this]() { return bCompact.Get() ? LOCTEXT("NewSessionCompact", "+ Nova") : LOCTEXT("NewSession", "Nova conversa"); })
+				.Text_Lambda([this]() { return bCompact.Get() ? LOCTEXT("NewSessionCompact", "+") : LOCTEXT("NewSession", "Nova conversa"); })
+				.ContentPadding(this, &SClaudeToolbar::GetButtonPadding)
 				.OnClicked_Lambda([this]() { OnNewSession.ExecuteIfBound(); return FReply::Handled(); })
 				.ToolTipText(LOCTEXT("NewSessionTip", "Começar uma nova conversa (limpa o histórico enviado ao Claude)"))
 			]
@@ -217,6 +221,19 @@ void SClaudeToolbar::Construct(const FArguments& InArgs)
 					SNew(STextBlock)
 					.Text(LOCTEXT("More", "Opções"))
 				]
+			]
+
+			// Questions and answers about every feature
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(4.0f, 0.0f, 0.0f, 0.0f)
+			[
+				SNew(SButton)
+				.Text_Lambda([this]() { return bCompact.Get() ? LOCTEXT("HelpCompact", "?") : LOCTEXT("Help", "Ajuda"); })
+				.ContentPadding(this, &SClaudeToolbar::GetButtonPadding)
+				.ToolTipText(LOCTEXT("HelpTip", "Perguntas e respostas sobre todas as funções do painel"))
+				.OnClicked_Lambda([]() { SClaudeHelp::OpenWindow(); return FReply::Handled(); })
 			]
 		]
 	];
@@ -845,6 +862,11 @@ TSharedRef<SWidget> SClaudeToolbar::BuildHistoryMenu() const
 		})));
 
 	return MenuBuilder.MakeWidget();
+}
+
+FMargin SClaudeToolbar::GetButtonPadding() const
+{
+	return bCompact.Get() ? FMargin(0.0f, 2.0f) : FMargin(4.0f, 2.0f);
 }
 
 FText SClaudeToolbar::GetAuthBadgeText() const
