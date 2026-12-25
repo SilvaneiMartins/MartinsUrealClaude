@@ -1108,6 +1108,15 @@ void FClaudeCodeRunner::ParseAndEmitNdjsonLine(const FString& JsonLine)
 			Event.DurationMs = static_cast<int32>(DurationMs);
 			Event.NumTurns = static_cast<int32>(NumTurns);
 			Event.TotalCostUsd = static_cast<float>(TotalCostUsd);
+			Event.Usage.CostUsd = TotalCostUsd;
+			const TSharedPtr<FJsonObject>* UsageJson = nullptr;
+			if (JsonObj->TryGetObjectField(TEXT("usage"), UsageJson))
+			{
+				(*UsageJson)->TryGetNumberField(TEXT("input_tokens"), Event.Usage.InputTokens);
+				(*UsageJson)->TryGetNumberField(TEXT("cache_read_input_tokens"), Event.Usage.CacheReadTokens);
+				(*UsageJson)->TryGetNumberField(TEXT("cache_creation_input_tokens"), Event.Usage.CacheWriteTokens);
+				(*UsageJson)->TryGetNumberField(TEXT("output_tokens"), Event.Usage.OutputTokens);
+			}
 			Event.RawJson = JsonLine;
 			FOnClaudeStreamEvent EventDelegate = CurrentConfig.OnStreamEvent;
 			AsyncTask(ENamedThreads::GameThread, [EventDelegate, Event]()

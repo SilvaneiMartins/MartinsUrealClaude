@@ -73,7 +73,15 @@ public class UnrealClaude : ModuleRules
 				"UMGEditor",
 				// Niagara systems and user parameters (niagara tool)
 				"Niagara",
-				"NiagaraCore"
+				"NiagaraCore",
+				// Level Sequences (sequencer tool)
+				"MovieScene",
+				"MovieSceneTracks",
+				"LevelSequence",
+				// PCG graphs (pcg tool)
+				"PCG",
+				// Layer painting (landscape tool)
+				"Landscape"
 			}
 		);
 

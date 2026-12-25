@@ -3,6 +3,7 @@
 #include "UnrealClaudeModule.h"
 #include "UnrealClaudeCommands.h"
 #include "UnrealClaudeSettings.h"
+#include "UnrealClaudeStyle.h"
 #include "ClaudeEditorWidget.h"
 #include "ClaudeCodeRunner.h"
 #include "ClaudeSubsystem.h"
@@ -44,6 +45,7 @@ void FUnrealClaudeModule::StartupModule()
 	FClaudeCliVersion::Get().Start();
 	FClaudePluginVersion::Get().Start();
 
+	FUnrealClaudeStyle::Register();
 	FUnrealClaudeCommands::Register();
 
 	PluginCommands = MakeShared<FUICommandList>();
@@ -141,7 +143,7 @@ void FUnrealClaudeModule::StartupModule()
 		.SetDisplayName(LOCTEXT("ClaudeTabTitle", "Martins Unreal Claude"))
 		.SetTooltipText(LOCTEXT("ClaudeTabTooltip", "Abrir o Martins Unreal Claude: assistente de IA para desenvolvimento no Unreal Engine"))
 		.SetGroup(WorkspaceMenu::GetMenuStructure().GetToolsCategory())
-		.SetIcon(FSlateIcon(FAppStyle::GetAppStyleSetName(), "Icons.Help"));
+		.SetIcon(FUnrealClaudeStyle::GetIcon());
 
 	// Defer menu registration until UToolMenus is initialized post-engine-startup
 	UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateRaw(this, &FUnrealClaudeModule::RegisterMenus));
@@ -194,6 +196,7 @@ void FUnrealClaudeModule::ShutdownModule()
 	FUnrealClaudeCommands::Unregister();
 
 	FGlobalTabmanager::Get()->UnregisterNomadTabSpawner(ClaudeTabName);
+	FUnrealClaudeStyle::Unregister();
 }
 
 FUnrealClaudeModule& FUnrealClaudeModule::Get()
@@ -235,7 +238,7 @@ void FUnrealClaudeModule::RegisterMenus()
 			PluginCommands,
 			LOCTEXT("OpenClaudeMenuItem", "Martins Unreal Claude"),
 			LOCTEXT("OpenClaudeMenuItemTooltip", "Abrir o painel de chat do Martins Unreal Claude"),
-			FSlateIcon(FAppStyle::GetAppStyleSetName(), "Icons.Help")
+			FUnrealClaudeStyle::GetIcon()
 		);
 
 		Section.AddMenuEntryWithCommandList(
@@ -243,7 +246,7 @@ void FUnrealClaudeModule::RegisterMenus()
 			PluginCommands,
 			LOCTEXT("QuickAskMenuItem", "Quick Ask Claude"),
 			LOCTEXT("QuickAskMenuItemTooltip", "Fazer uma pergunta rápida ao Claude"),
-			FSlateIcon(FAppStyle::GetAppStyleSetName(), "Icons.Help")
+			FUnrealClaudeStyle::GetIcon()
 		);
 	}
 
@@ -255,7 +258,7 @@ void FUnrealClaudeModule::RegisterMenus()
 			FUnrealClaudeCommands::Get().OpenClaudePanel,
 			LOCTEXT("ClaudeToolbarButton", "Claude"),
 			LOCTEXT("ClaudeToolbarTooltip", "Abrir o Martins Unreal Claude"),
-			FSlateIcon(FAppStyle::GetAppStyleSetName(), "Icons.Help")
+			FUnrealClaudeStyle::GetIcon()
 		));
 	}
 }

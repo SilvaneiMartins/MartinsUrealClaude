@@ -58,6 +58,7 @@ TOOL USAGE GUIDELINES:
   * character, character_data - Character and movement configuration
   * material - Material and material instance operations
   * widget, data, niagara - Widget Blueprints (UMG), Data Tables / Data Assets, Niagara systems
+  * sequencer, pcg, landscape - Level Sequences (tracks, keyframes, camera cuts), PCG graphs, landscape layer painting
   * live_coding - Compile C++ with Live Coding. After editing and saving .cpp files, run it and fix any errors it returns
     (changes to class layout or reflection macros need a full build with the editor closed: tell the user)
   * task_submit, task_status, task_result, task_list, task_cancel - Async task management
@@ -142,7 +143,16 @@ bool FClaudeCodeSubsystem::SendPrompt(
 		Config.SystemPrompt += FClaudeReadOnlyMode::GetSystemPromptNote();
 	}
 
-	Config.OnStreamEvent = Options.OnStreamEvent;
+	// Count the usage here so every way of asking (chat, Quick Ask) enters the conversation's total
+	const FOnClaudeStreamEvent UserStreamEvent = Options.OnStreamEvent;
+	Config.OnStreamEvent.BindLambda([this, UserStreamEvent](const FClaudeStreamEvent& Event)
+	{
+		if (Event.Type == EClaudeStreamEventType::Result && SessionManager.IsValid())
+		{
+			SessionManager->AddUsage(Event.Usage);
+		}
+		UserStreamEvent.ExecuteIfBound(Event);
+	});
 
 	// Wrap the user's completion callback so we can persist the exchange before forwarding it
 	FOnClaudeResponse WrappedComplete;
@@ -318,6 +328,16 @@ bool FClaudeCodeSubsystem::DeleteConversation(const FString& Id)
 FString FClaudeCodeSubsystem::GetCurrentConversationId() const
 {
 	return SessionManager.IsValid() ? SessionManager->GetCurrentConversationId() : FString();
+}
+
+FString FClaudeCodeSubsystem::GetCurrentConversationTitle() const
+{
+	return SessionManager.IsValid() ? SessionManager->GetCurrentTitle() : FString();
+}
+
+FClaudeUsage FClaudeCodeSubsystem::GetConversationUsage() const
+{
+	return SessionManager.IsValid() ? SessionManager->GetUsage() : FClaudeUsage();
 }
 
 FString FClaudeCodeSubsystem::GetDisplayPrompt(int32 Index) const

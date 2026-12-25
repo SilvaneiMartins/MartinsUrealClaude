@@ -189,7 +189,7 @@ void SClaudeToolbar::Construct(const FArguments& InArgs)
 				.Text_Lambda([this]() { return bCompact.Get() ? LOCTEXT("NewSessionCompact", "+") : LOCTEXT("NewSession", "Nova conversa"); })
 				.ContentPadding(this, &SClaudeToolbar::GetButtonPadding)
 				.OnClicked_Lambda([this]() { OnNewSession.ExecuteIfBound(); return FReply::Handled(); })
-				.ToolTipText(LOCTEXT("NewSessionTip", "Começar uma nova conversa (limpa o histórico enviado ao Claude)"))
+				.ToolTipText(LOCTEXT("NewSessionTip", "Começar uma nova conversa em outra aba"))
 			]
 
 			// Saved conversations

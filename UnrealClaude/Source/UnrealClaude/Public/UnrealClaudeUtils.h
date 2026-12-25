@@ -4,6 +4,8 @@
 
 #include "CoreMinimal.h"
 #include "Misc/OutputDevice.h"
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
 
 /**
  * Shared utility classes and functions for UnrealClaude plugin
@@ -118,5 +120,32 @@ namespace UnrealClaudeJsonUtils
 		JsonObj->SetNumberField(TEXT("yaw"), Rotator.Yaw);
 		JsonObj->SetNumberField(TEXT("roll"), Rotator.Roll);
 		return JsonObj;
+	}
+
+	/** JSON scalar as Unreal text; objects/arrays return false (handled by the JSON converter) */
+	inline bool JsonScalarToText(const TSharedPtr<FJsonValue>& Value, FString& OutText)
+	{
+		switch (Value->Type)
+		{
+		case EJson::String:
+			OutText = Value->AsString();
+			return true;
+		case EJson::Boolean:
+			OutText = Value->AsBool() ? TEXT("True") : TEXT("False");
+			return true;
+		case EJson::Number:
+		{
+			const double Number = Value->AsNumber();
+			OutText = FMath::IsNearlyEqual(Number, FMath::RoundToDouble(Number)) && FMath::Abs(Number) < 1e15
+				? FString::Printf(TEXT("%lld"), static_cast<int64>(FMath::RoundToDouble(Number)))
+				: FString::SanitizeFloat(Number);
+			return true;
+		}
+		case EJson::Null:
+			OutText.Reset();
+			return true;
+		default:
+			return false;
+		}
 	}
 }

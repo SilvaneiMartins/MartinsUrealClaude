@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "IClaudeRunner.h"
 
 /** Summary of a saved conversation, for the history menu */
 struct UNREALCLAUDE_API FClaudeConversationInfo
@@ -53,6 +54,16 @@ public:
 
 	/** Remember the model of the current conversation (saved with it) */
 	void SetModel(const FString& InModel) { Model = InModel; }
+
+	/** Tokens and cost of every request of the current conversation, including replies that were regenerated */
+	const FClaudeUsage& GetUsage() const { return Usage; }
+	void AddUsage(const FClaudeUsage& Added) { Usage += Added; }
+
+	/** Title of the current conversation (empty until its first exchange) */
+	const FString& GetCurrentTitle() const { return Title; }
+
+	/** Whether a conversation has a file */
+	static bool ConversationExists(const FString& Id);
 
 	/** Clear the in-memory history and start a new conversation (saved files are kept) */
 	void ClearHistory();
@@ -130,4 +141,5 @@ private:
 	FString Model;
 	FString Topic;
 	FDateTime CreatedAt;
+	FClaudeUsage Usage;
 };

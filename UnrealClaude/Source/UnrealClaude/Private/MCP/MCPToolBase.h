@@ -46,6 +46,10 @@ protected:
 	 */
 	void MarkActorDirty(AActor* Actor) const;
 
+	/** Check asset_name + package_path for a new asset; fills OutPackageName */
+	bool ValidateNewAsset(const TSharedRef<FJsonObject>& Params, const FString& DefaultFolder, FString& OutAssetName,
+		FString& OutPackageName, TOptional<FMCPToolResult>& OutError) const;
+
 	// ===== Parameter Extraction Helpers =====
 
 	/**

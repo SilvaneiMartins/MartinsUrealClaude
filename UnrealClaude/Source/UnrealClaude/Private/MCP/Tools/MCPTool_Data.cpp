@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "MCPTool_Data.h"
+#include "UnrealClaudeUtils.h"
 #include "UnrealClaudeModule.h"
 
 #include "Engine/DataTable.h"
@@ -87,33 +88,6 @@ namespace DataTool
 		return Class;
 	}
 
-	/** JSON scalar as Unreal text; objects/arrays return false (handled by the JSON converter) */
-	bool JsonScalarToText(const TSharedPtr<FJsonValue>& Value, FString& OutText)
-	{
-		switch (Value->Type)
-		{
-		case EJson::String:
-			OutText = Value->AsString();
-			return true;
-		case EJson::Boolean:
-			OutText = Value->AsBool() ? TEXT("True") : TEXT("False");
-			return true;
-		case EJson::Number:
-		{
-			const double Number = Value->AsNumber();
-			OutText = FMath::IsNearlyEqual(Number, FMath::RoundToDouble(Number)) && FMath::Abs(Number) < 1e15
-				? FString::Printf(TEXT("%lld"), static_cast<int64>(FMath::RoundToDouble(Number)))
-				: FString::SanitizeFloat(Number);
-			return true;
-		}
-		case EJson::Null:
-			OutText.Reset();
-			return true;
-		default:
-			return false;
-		}
-	}
-
 	/**
 	 * Set one property of a row / object from a JSON value.
 	 * Table rows go through DataTableUtils (same parsing as CSV/JSON import); objects use ImportText.
@@ -121,7 +95,7 @@ namespace DataTool
 	bool AssignValue(const FProperty* Property, void* Container, UObject* Owner, const TSharedPtr<FJsonValue>& Value, bool bTableRow, FString& OutError)
 	{
 		FString Text;
-		if (!JsonScalarToText(Value, Text))
+		if (!UnrealClaudeJsonUtils::JsonScalarToText(Value, Text))
 		{
 			if (!FJsonObjectConverter::JsonValueToUProperty(Value, const_cast<FProperty*>(Property), Property->ContainerPtrToValuePtr<void>(Container)))
 			{
@@ -361,36 +335,6 @@ UDataTable* FMCPTool_Data::LoadTable(const TSharedRef<FJsonObject>& Params, TOpt
 		return nullptr;
 	}
 	return Table;
-}
-
-bool FMCPTool_Data::ValidateNewAsset(const TSharedRef<FJsonObject>& Params, const FString& DefaultFolder, FString& OutAssetName,
-	FString& OutPackageName, TOptional<FMCPToolResult>& OutError) const
-{
-	if (!ExtractRequiredString(Params, TEXT("asset_name"), OutAssetName, OutError))
-	{
-		return false;
-	}
-	FText NameError;
-	if (!FName::IsValidXName(OutAssetName, INVALID_OBJECTNAME_CHARACTERS INVALID_LONGPACKAGE_CHARACTERS, &NameError))
-	{
-		OutError = FMCPToolResult::Error(FString::Printf(TEXT("Invalid asset name '%s': %s"), *OutAssetName, *NameError.ToString()));
-		return false;
-	}
-
-	FString PackagePath = ExtractOptionalString(Params, TEXT("package_path"), DefaultFolder);
-	if (!ValidateBlueprintPathParam(PackagePath, OutError))
-	{
-		return false;
-	}
-	PackagePath.RemoveFromEnd(TEXT("/"));
-	OutPackageName = PackagePath / OutAssetName;
-
-	if (FPackageName::DoesPackageExist(OutPackageName) || FindObject<UObject>(nullptr, *(OutPackageName + TEXT(".") + OutAssetName)))
-	{
-		OutError = FMCPToolResult::Error(FString::Printf(TEXT("An asset already exists at %s"), *OutPackageName));
-		return false;
-	}
-	return true;
 }
 
 FMCPToolResult FMCPTool_Data::ExecuteCreateTable(const TSharedRef<FJsonObject>& Params)

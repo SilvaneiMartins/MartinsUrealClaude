@@ -1,0 +1,41 @@
+# Compila o plugin com RunUAT BuildPlugin.
+#
+# Precisa de um runner self-hosted (Windows, com a Unreal Engine 5.8 e o Visual Studio) com a etiqueta "unreal".
+# Sem runner, os jobs de push ficariam na fila: por isso só rodam quando a variável UNREAL_RUNNER do repositório
+# vale "true". Pelo botão "Run workflow" roda sempre. A variável UE_ROOT muda a pasta da engine.
+#
+# Não adicione o gatilho pull_request: num repositório público, qualquer pessoa rodaria código no seu computador.
+name: Compilar plugin
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "UnrealClaude/**"
+      - ".github/workflows/build-plugin.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-plugin-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.event_name == 'workflow_dispatch' || vars.UNREAL_RUNNER == 'true'
+    runs-on: [self-hosted, windows, unreal]
+    timeout-minutes: 90
+    env:
+      UE_ROOT: ${{ vars.UE_ROOT || 'C:\Program Files\Epic Games\UE_5.8' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: RunUAT BuildPlugin
+        shell: powershell
+        run: |
+          $uat = Join-Path $env:UE_ROOT 'Engine\Build\BatchFiles\RunUAT.bat'
+          if (-not (Test-Path $uat)) { throw "Unreal Engine nao encontrada em $env:UE_ROOT. Ajuste a variavel UE_ROOT do repositorio." }
+          & $uat BuildPlugin "-Plugin=$env:GITHUB_WORKSPACE\UnrealClaude\UnrealClaude.uplugin" "-Package=$env:RUNNER_TEMP\UnrealClaude" -TargetPlatforms=Win64 -Rocket
+          exit $LASTEXITCODE

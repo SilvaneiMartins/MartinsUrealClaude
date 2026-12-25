@@ -35,6 +35,30 @@ namespace
 	}
 }
 
+FString FClaudeUsage::ToShortString() const
+{
+	const int64 Total = GetTotalTokens();
+	FString Tokens;
+	if (Total >= 1000000)
+	{
+		Tokens = FString::Printf(TEXT("%.1f mi"), Total / 1000000.0);
+	}
+	else if (Total >= 1000)
+	{
+		Tokens = FString::Printf(TEXT("%.1f mil"), Total / 1000.0);
+	}
+	else
+	{
+		Tokens = FString::Printf(TEXT("%lld"), Total);
+	}
+	FString Result = Tokens + TEXT(" tokens");
+	if (CostUsd > 0.0)
+	{
+		Result += CostUsd < 0.01 ? FString(TEXT(" · < US$ 0.01")) : FString::Printf(TEXT(" · US$ %.2f"), CostUsd);
+	}
+	return Result.Replace(TEXT("."), TEXT(","));
+}
+
 FClaudeSessionManager::FClaudeSessionManager()
 	: MaxHistorySize(UnrealClaudeConstants::Session::MaxHistorySize)
 	, CurrentId(MakeConversationId())
@@ -56,6 +80,11 @@ FString FClaudeSessionManager::GetConversationsDirectory()
 FString FClaudeSessionManager::GetConversationFilePath(const FString& Id)
 {
 	return FPaths::Combine(GetConversationsDirectory(), Id + TEXT(".json"));
+}
+
+bool FClaudeSessionManager::ConversationExists(const FString& Id)
+{
+	return FPaths::FileExists(GetConversationFilePath(Id));
 }
 
 FString FClaudeSessionManager::GetSessionFilePath() const
@@ -182,6 +211,7 @@ void FClaudeSessionManager::ClearHistory()
 	DisplayPrompts.Empty();
 	Title.Empty();
 	Topic.Empty();
+	Usage = FClaudeUsage();
 	CurrentId = MakeConversationId();
 	CreatedAt = FDateTime::UtcNow();
 }
@@ -221,6 +251,17 @@ bool FClaudeSessionManager::SaveSession()
 	RootObject->SetStringField(TEXT("topic"), Topic);
 	RootObject->SetStringField(TEXT("created"), CreatedAt.ToIso8601());
 	RootObject->SetStringField(TEXT("last_updated"), FDateTime::UtcNow().ToIso8601());
+
+	if (!Usage.IsEmpty())
+	{
+		TSharedPtr<FJsonObject> UsageObject = MakeShared<FJsonObject>();
+		UsageObject->SetNumberField(TEXT("input_tokens"), Usage.InputTokens);
+		UsageObject->SetNumberField(TEXT("cache_read_tokens"), Usage.CacheReadTokens);
+		UsageObject->SetNumberField(TEXT("cache_write_tokens"), Usage.CacheWriteTokens);
+		UsageObject->SetNumberField(TEXT("output_tokens"), Usage.OutputTokens);
+		UsageObject->SetNumberField(TEXT("cost_usd"), Usage.CostUsd);
+		RootObject->SetObjectField(TEXT("usage"), UsageObject);
+	}
 
 	TArray<TSharedPtr<FJsonValue>> MessagesArray;
 	for (int32 i = 0; i < ConversationHistory.Num(); ++i)
@@ -358,6 +399,17 @@ bool FClaudeSessionManager::LoadConversation(const FString& Id)
 	if (Title.IsEmpty() && ConversationHistory.Num() > 0)
 	{
 		Title = MakeTitle(GetDisplayPrompt(0));
+	}
+
+	Usage = FClaudeUsage();
+	const TSharedPtr<FJsonObject>* UsageObject = nullptr;
+	if (Root->TryGetObjectField(TEXT("usage"), UsageObject))
+	{
+		(*UsageObject)->TryGetNumberField(TEXT("input_tokens"), Usage.InputTokens);
+		(*UsageObject)->TryGetNumberField(TEXT("cache_read_tokens"), Usage.CacheReadTokens);
+		(*UsageObject)->TryGetNumberField(TEXT("cache_write_tokens"), Usage.CacheWriteTokens);
+		(*UsageObject)->TryGetNumberField(TEXT("output_tokens"), Usage.OutputTokens);
+		(*UsageObject)->TryGetNumberField(TEXT("cost_usd"), Usage.CostUsd);
 	}
 
 	FString Created;

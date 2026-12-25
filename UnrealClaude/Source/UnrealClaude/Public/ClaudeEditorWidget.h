@@ -10,12 +10,14 @@
 class SMultiLineEditableTextBox;
 class SScrollBox;
 class SVerticalBox;
+class SHorizontalBox;
 class SClaudeInputArea;
 class SExpandableArea;
 class SMarkdownWidget;
 class STextBlock;
 struct FComposerCommandInvocation;
 struct FLastChatExchange;
+class FConversationTabs;
 
 /**
  * Helper widget that wraps a scroll box and provides right-click drag scrolling
@@ -140,6 +142,28 @@ private:
 	TSharedRef<SWidget> BuildStatusBar();
 	TSharedRef<SWidget> BuildAuthBanner();
 	TSharedRef<SWidget> BuildSuggestions();
+	TSharedRef<SWidget> BuildTabStrip();
+
+	/** Redraw the conversation tabs (after opening, closing or switching) */
+	void RebuildTabStrip();
+
+	/** Show another open conversation; the unsent message stays with its tab */
+	void SwitchToTab(int32 Index);
+
+	/** Close a tab; the conversation stays in "Histórico" */
+	void CloseTab(int32 Index);
+
+	/** Load the active tab's conversation into the chat and its draft into the composer */
+	void ShowActiveTab();
+
+	/** Keep the composer and the retry data with the active tab before showing another one */
+	void StoreActiveTab();
+
+	/** The active tab follows the subsystem's current conversation (after clearing or loading in place) */
+	void SyncActiveTab();
+
+	/** True (with a notification) while a reply is running: the conversation can't change then */
+	bool RefuseWhileReplying() const;
 
 	/** Load / save model, effort and text size (per user, per project) */
 	void LoadPreferences();
@@ -200,8 +224,11 @@ private:
 	/** Restore previous session context */
 	void RestoreSession();
 
-	/** Start a new session (clear history and saved session) */
+	/** Start a new conversation in a new tab (or in this one, when it has no messages); the composer's text is kept */
 	void NewSession();
+
+	/** Empty the chat and start a new conversation in the current tab */
+	void StartEmptyConversation(const FString& Notice);
 
 	/** Open a conversation from the "Histórico" menu */
 	void OpenConversation(const FString& ConversationId);
@@ -220,6 +247,10 @@ private:
 	
 	/** Get status text */
 	FText GetStatusText() const;
+
+	/** Tokens and cost of the conversation, for the status bar */
+	FText GetUsageText() const;
+	FText GetUsageTooltip() const;
 	
 	/** Get status color */
 	FSlateColor GetStatusColor() const;
@@ -233,6 +264,13 @@ private:
 
 	/** Input area widget */
 	TSharedPtr<SClaudeInputArea> InputArea;
+
+	/** Open conversations and the widget listing them */
+	TSharedPtr<FConversationTabs> Tabs;
+	TSharedPtr<SHorizontalBox> TabStripBox;
+
+	/** Something arrived below while the user was scrolled up (shows "↓ Novas mensagens") */
+	bool bHasUnseenMessages = false;
 
 	/** Stored Claude message widgets for updating selection mode */
 	TArray<TSharedPtr<SMarkdownWidget>> ClaudeMessageWidgets;
@@ -406,4 +444,7 @@ private:
 
 	/** Scroll to end (use when user was at bottom before content update) */
 	void ScrollToEnd();
+
+	/** Call after adding content: follow it when the user was at the bottom, else offer the jump button */
+	void FollowNewContent(bool bWasAtBottom);
 };

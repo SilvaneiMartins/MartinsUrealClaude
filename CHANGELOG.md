@@ -10,6 +10,27 @@ Para publicar uma versão:
 2. Registre as mudanças aqui.
 3. Publique no GitHub uma release com a tag `vX.Y.Z`. É ela que o aviso de atualização do plugin consulta.
 
+## [1.2.0] - 2026-12-25
+
+### Adicionado
+
+- **Abas:** várias conversas abertas no mesmo painel, cada uma com seu rascunho e anexos.
+- **Tokens e custo:** total da conversa na barra de status, salvo com ela.
+- **Chat:** botão **↓ Novas mensagens** quando chega conteúdo e o chat está rolado para cima.
+- **Ferramentas MCP:** Level Sequences (`sequencer`), grafos PCG (`pcg`) e pintura de camadas do terreno (`landscape`).
+- **Ícone próprio** na aba, no menu e na barra de ferramentas.
+- **Script de atualização** (`Tools/AtualizarPlugin.ps1`) para projetos que usam o plugin por cópia.
+- **CI:** workflow do GitHub Actions que compila o plugin num runner próprio.
+
+### Alterado
+
+- **Nova conversa** e o **Histórico** abrem a conversa em outra aba, em vez de trocar a atual.
+- O plugin PCG passou a ser uma dependência.
+
+### Corrigido
+
+- O chat deixava de acompanhar a resposta quando aparecia o cartão de uma ferramenta.
+
 ## [1.1.0] - 2026-12-25
 
 ### Adicionado

@@ -131,6 +131,12 @@ public:
 	/** Id of the current conversation */
 	FString GetCurrentConversationId() const;
 
+	/** Title of the current conversation (empty until its first exchange) */
+	FString GetCurrentConversationTitle() const;
+
+	/** Tokens and cost of the current conversation so far */
+	FClaudeUsage GetConversationUsage() const;
+
 	/** Chat text of exchange Index in the current history (prompt without attached context) */
 	FString GetDisplayPrompt(int32 Index) const;
 

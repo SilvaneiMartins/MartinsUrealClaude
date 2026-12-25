@@ -124,6 +124,16 @@ C:\Program Files\Epic Games\UE_5.8\Engine\Plugins\Marketplace\UnrealClaude\
 /path/to/UnrealEngine/Engine/Plugins/Marketplace/UnrealClaude/
 ```
 
+#### Atualizar uma cópia existente
+
+Para projetos que usam o plugin por cópia, em `Plugins/UnrealClaude`, há um script para Windows. Com o editor fechado, rode no PowerShell, na raiz deste repositório:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File Tools\AtualizarPlugin.ps1 -Projeto C:\Projetos\MeuJogo -Compilar
+```
+
+Ele copia o plugin, deixa `Source/` idêntica à deste repositório e apaga `Binaries/` e `Intermediate/` da cópia. Alterações feitas direto na `Source/` do projeto são perdidas. O `CLAUDE.md` do plugin e o `node_modules` da ponte são mantidos. Sem `-Compilar`, a compilação fica por sua conta.
+
 ### Etapa 3: instale as dependências da ponte MCP
 
 Esta etapa é necessária para as ferramentas de Blueprint e a integração com o editor:
@@ -335,6 +345,14 @@ Cada conversa é salva automaticamente em `Saved/UnrealClaude/Conversations/`, u
 
 **Nova conversa** e **Limpar chat** começam uma conversa nova sem apagar as anteriores. **Opções → Restaurar última conversa** reabre a mais recente. Se o projeto tiver o `session.json` das versões antigas, ele é movido automaticamente para o histórico.
 
+### Conversas em abas
+
+**Nova conversa** e o **Histórico** abrem cada conversa numa aba, no topo do chat. A faixa de abas só aparece com mais de uma conversa aberta. O texto e os anexos ainda não enviados ficam guardados na aba, e o **×** fecha a aba sem apagar a conversa. O Claude responde uma conversa por vez, então a troca espera a resposta em andamento terminar. As abas não são reabertas junto com o editor.
+
+### Tokens e custo
+
+A barra de status mostra os tokens consumidos pela conversa aberta e o valor equivalente na API. Passe o mouse para ver a divisão entre entrada, cache e saída. Com assinatura Pro ou Max esse valor não é cobrado: serve só de referência. O total fica salvo com a conversa.
+
 ### Exportar para Markdown
 
 **Opções → Exportar para Markdown** (ou o comando `/exportar`) salva a conversa atual em `Saved/UnrealClaude/Exports/`, num arquivo como `20261224-154000-como-abro-a-porta.md`. O arquivo tem o título, o projeto, o modelo, o assunto e a data, seguidos das mensagens na ordem do chat. Anexos como seleção e log aparecem só pelo nome (`[Anexado: ...]`), sem o conteúdo enviado ao Claude. A notificação que aparece tem **Abrir arquivo** e **Mostrar na pasta**. Para exportar uma conversa antiga, abra-a pelo **Histórico** antes.
@@ -416,6 +434,9 @@ O plugin inclui um servidor do Model Context Protocol (MCP) com mais de 20 ferra
 - **Interface (UMG)** — cria Widget Blueprints e monta a hierarquia do designer (veja abaixo).
 - **Dados** — cria e edita Data Tables e Data Assets de qualquer struct ou classe (veja abaixo).
 - **Niagara** — cria sistemas de efeitos a partir de templates e ajusta os parâmetros expostos (veja abaixo).
+- **Sequencer** — cria Level Sequences com keyframes e cortes de câmera (veja abaixo).
+- **PCG** — lê e edita grafos PCG e gera o resultado no nível (veja abaixo).
+- **Landscape** — pinta as camadas de material do terreno (veja abaixo).
 - **Live Coding** — compila o C++ do projeto com o editor aberto e devolve os erros do compilador (veja abaixo).
 - **Utilitários** — oferece comandos de console, Output Log, captura da viewport e execução de scripts.
 - **Fila de tarefas assíncronas** — executa em segundo plano operações demoradas.
@@ -462,6 +483,49 @@ A ferramenta `niagara` (domínio `niagara` do roteador `unreal_ue`) cobre o cami
 | `spawn_system` | Coloca um ator Niagara com o sistema numa posição do nível. |
 
 Os parâmetros aceitos são `float`, `int`, `bool`, vetores de 2 a 4 componentes, posição, cor (`{r,g,b,a}` ou `"#RRGGBB"`) e referência a asset. Data interfaces e a edição dos emissores e módulos ficam de fora: para isso, abra o sistema no editor do Niagara. A ferramenta exige o plugin Niagara, que já vem ativo por padrão no UE 5.
+
+#### Sequencer
+
+A ferramenta `sequencer` cria Level Sequences e anima atores do nível. Os tempos são em segundos.
+
+| Operação | O que faz |
+|---|---|
+| `create_sequence` | Cria uma Level Sequence, em `/Game/Cinematics` por padrão, com duração e quadros por segundo. |
+| `get_sequence` | Mostra a duração, os atores, os tempos dos keyframes de cada trilha e os cortes de câmera. |
+| `set_range` | Muda a duração ou os quadros por segundo. |
+| `add_actor` / `remove_actor` | Coloca um ator na sequência ou o retira com as trilhas dele. |
+| `add_keyframes` | Cria keyframes de posição, rotação, escala, visibilidade e lente (`fov` ou `focal_length`). Um keyframe no mesmo tempo é substituído. |
+| `add_camera_cut` | Mostra uma câmera a partir de um tempo. |
+| `place_in_level` | Coloca no nível o ator que toca a sequência no jogo. |
+
+Áudio, animação de personagens, eventos e renderização do vídeo ficam de fora.
+
+#### PCG
+
+A ferramenta `pcg` trabalha com grafos de geração procedural.
+
+| Operação | O que faz |
+|---|---|
+| `create_graph` / `get_graph` | Cria um grafo, em `/Game/PCG` por padrão, ou lista os nós, pinos e ligações dele. Com `node`, mostra as configurações de um nó. |
+| `list_node_types` | Lista os tipos de nó disponíveis. |
+| `add_node` / `set_node` / `remove_node` | Adiciona, configura ou remove um nó. |
+| `connect` / `disconnect` | Liga ou desliga dois nós, com checagem de tipo e de ciclos. |
+| `spawn_volume` | Coloca um PCG Volume com o grafo no nível. |
+| `generate` / `cleanup` / `get_status` | Gera, limpa ou consulta o resultado de um ator com componente PCG. |
+
+A ferramenta exige o plugin PCG, que já vem ativo por padrão no UE 5.8. Como ele é uma dependência, fica ativo também em projetos que o tinham desligado.
+
+#### Landscape
+
+A ferramenta `landscape` pinta as camadas de material do terreno. Ela não esculpe a altura.
+
+| Operação | O que faz |
+|---|---|
+| `get_info` | Lista os terrenos do nível, com limites, camadas de pintura e edit layers. |
+| `get_weights` | Mostra o peso de cada camada numa posição. |
+| `paint_layer` | Pinta ou apaga uma camada num círculo ou no terreno inteiro, com força e suavização da borda. |
+
+Pintar uma camada com mistura por peso reduz as outras, como no modo exclusivo do pincel do editor. Uma camada nunca usada precisa de um asset Layer Info, que só é criado se `create_layer_info` for pedido. Com World Partition, só a área carregada é pintada.
 
 #### Live Coding
 
@@ -605,7 +669,7 @@ Os testes verificam a ponte sem exigir que o Unreal Editor esteja em execução.
 
 ### Testes de automação do plugin
 
-O plugin tem cerca de 300 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o resumo do Blueprint aberto (`UnrealClaude.Composer.OpenBlueprint`), o modo somente leitura (`UnrealClaude.ReadOnlyMode`), a prévia de diff (`UnrealClaude.FileDiff`), a ferramenta de Widget Blueprints (`UnrealClaude.MCP.Tools.Widget`), a de Data Tables e Data Assets (`UnrealClaude.MCP.Tools.Data`), a de Niagara (`UnrealClaude.MCP.Tools.Niagara`), a de Live Coding (`UnrealClaude.MCP.Tools.LiveCoding`), o histórico e a exportação da conversa (`UnrealClaude.Session`), os blocos de código do Markdown (`UnrealClaude.Markdown.CodeBlocks`), a formatação inline do Markdown (`UnrealClaude.Markdown.Inline`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`) e a do plugin (`UnrealClaude.PluginVersion`), as configurações (`UnrealClaude.Settings`), a paleta clara e escura com checagem de contraste (`UnrealClaude.Theme`), a janela de ajuda (`UnrealClaude.Help`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
+O plugin tem cerca de 380 testes de automação, todos com o prefixo `UnrealClaude`. Eles cobrem o leitor do stream NDJSON do CLI (`UnrealClaude.Runner.StreamJson`), a busca das menções com `@` (`UnrealClaude.Composer.Mentions`), os comandos com `/` (`UnrealClaude.Composer.Commands`), o resumo do Blueprint aberto (`UnrealClaude.Composer.OpenBlueprint`), o modo somente leitura (`UnrealClaude.ReadOnlyMode`), a prévia de diff (`UnrealClaude.FileDiff`), a ferramenta de Widget Blueprints (`UnrealClaude.MCP.Tools.Widget`), a de Data Tables e Data Assets (`UnrealClaude.MCP.Tools.Data`), a de Niagara (`UnrealClaude.MCP.Tools.Niagara`), as de Sequencer, PCG e Landscape (`UnrealClaude.MCP.Tools.Scene`), a de Live Coding (`UnrealClaude.MCP.Tools.LiveCoding`), o histórico, o consumo e a exportação da conversa (`UnrealClaude.Session`), as abas (`UnrealClaude.ConversationTabs`), os blocos de código do Markdown (`UnrealClaude.Markdown.CodeBlocks`), a formatação inline do Markdown (`UnrealClaude.Markdown.Inline`), a montagem da linha de comando com `--model`, `--effort` e o hook de aprovação (`UnrealClaude.Runner.CommandLine`), a verificação de versão do CLI (`UnrealClaude.CliVersion`) e a do plugin (`UnrealClaude.PluginVersion`), as configurações (`UnrealClaude.Settings`), a paleta clara e escura com checagem de contraste (`UnrealClaude.Theme`), a janela de ajuda (`UnrealClaude.Help`), a validação de parâmetros e as ferramentas MCP (`UnrealClaude.MCP.*`).
 
 No editor, abra **Tools → Session Frontend → Automation** e filtre por `UnrealClaude`. Para rodar sem abrir janela, com o editor fechado:
 
@@ -614,6 +678,16 @@ UnrealEditor-Cmd.exe "C:/caminho/Projeto.uproject" -ExecCmds="Automation RunTest
 ```
 
 O código de saída é 0 quando todos passam. No log, procure por `Result={Fail}`.
+
+### Compilação automática no GitHub
+
+O workflow `.github/workflows/build-plugin.yml` compila o plugin com `RunUAT BuildPlugin`. A Unreal não existe nos servidores do GitHub, então é preciso usar um computador seu:
+
+1. No GitHub, abra **Settings → Actions → Runners → New self-hosted runner** e siga os passos no Windows que tem a Unreal 5.8. Adicione a etiqueta `unreal` ao runner.
+2. Em **Settings → Secrets and variables → Actions → Variables**, crie `UNREAL_RUNNER` com o valor `true`. Sem ela, os pushes não disparam a compilação.
+3. Se a engine não estiver em `C:\Program Files\Epic Games\UE_5.8`, crie também `UE_ROOT` com a pasta.
+
+Depois disso, cada push na `main` que mexer no plugin compila. Em **Actions → Compilar plugin → Run workflow** dá para rodar na hora. O workflow não roda em pull requests, porque num repositório público isso permitiria executar código de outras pessoas no seu computador.
 
 ## Contribuição
 

@@ -7,6 +7,35 @@
 DECLARE_DELEGATE_TwoParams(FOnClaudeResponse, const FString& /*Response*/, bool /*bSuccess*/);
 DECLARE_DELEGATE_OneParam(FOnClaudeProgress, const FString& /*PartialOutput*/);
 
+/** Tokens and cost reported by the CLI for one or more requests */
+struct UNREALCLAUDE_API FClaudeUsage
+{
+	/** Input that wasn't in the prompt cache */
+	int64 InputTokens = 0;
+	int64 CacheReadTokens = 0;
+	int64 CacheWriteTokens = 0;
+	int64 OutputTokens = 0;
+
+	/** API list price; subscriptions (Pro/Max) are not charged this */
+	double CostUsd = 0.0;
+
+	int64 GetTotalTokens() const { return InputTokens + CacheReadTokens + CacheWriteTokens + OutputTokens; }
+	bool IsEmpty() const { return GetTotalTokens() == 0 && CostUsd <= 0.0; }
+
+	FClaudeUsage& operator+=(const FClaudeUsage& Other)
+	{
+		InputTokens += Other.InputTokens;
+		CacheReadTokens += Other.CacheReadTokens;
+		CacheWriteTokens += Other.CacheWriteTokens;
+		OutputTokens += Other.OutputTokens;
+		CostUsd += Other.CostUsd;
+		return *this;
+	}
+
+	/** "12,3 mil tokens · US$ 0,05" */
+	FString ToShortString() const;
+};
+
 /**
  * Types of structured events from Claude stream-json NDJSON output.
  * Maps to the message types documented in Claude Code SDK spec.
@@ -75,6 +104,9 @@ struct UNREALCLAUDE_API FClaudeStreamEvent
 
 	/** Total cost in USD (for Result events) */
 	float TotalCostUsd = 0.0f;
+
+	/** Tokens and cost of the request (for Result events) */
+	FClaudeUsage Usage;
 
 	/** Result text (for Result events) */
 	FString ResultText;

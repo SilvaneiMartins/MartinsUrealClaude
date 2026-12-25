@@ -16,6 +16,8 @@
 #include "Widgets/SClaudeInputArea.h"
 #include "EditorSelectionContext.h"
 #include "ComposerCommands.h"
+#include "ConversationTabs.h"
+#include "ClaudeSessionManager.h"
 #include "ClaudeReadOnlyMode.h"
 #include "Framework/Notifications/NotificationManager.h"
 #include "Widgets/Notifications/SNotificationList.h"
@@ -37,6 +39,7 @@
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SCheckBox.h"
 #include "Widgets/SBoxPanel.h"
+#include "Widgets/SOverlay.h"
 #include "Styling/AppStyle.h"
 #include "Styling/CoreStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -431,6 +434,7 @@ void SClaudeEditorWidget::Construct(const FArguments& InArgs)
 {
 	ActiveInstance = SharedThis(this);
 	LoadPreferences();
+	Tabs = MakeShared<FConversationTabs>(FClaudeCodeSubsystem::Get().GetCurrentConversationId());
 
 	ChildSlot
 	[
@@ -446,6 +450,12 @@ void SClaudeEditorWidget::Construct(const FArguments& InArgs)
 		.AutoHeight()
 		[
 			SNew(SSeparator)
+		]
+
+		+ SVerticalBox::Slot()
+		.AutoHeight()
+		[
+			BuildTabStrip()
 		]
 
 		+ SVerticalBox::Slot()
@@ -510,6 +520,11 @@ void SClaudeEditorWidget::HandleThemeChanged(FGuid ThemeId)
 void SClaudeEditorWidget::Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime)
 {
 	SCompoundWidget::Tick(AllottedGeometry, InCurrentTime, InDeltaTime);
+
+	if (bHasUnseenMessages && IsScrolledToBottom())
+	{
+		bHasUnseenMessages = false;
+	}
 
 	if (bThemeRebuildPending && !bIsWaitingForResponse)
 	{
@@ -756,7 +771,7 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildToolbar()
 		.OnRefreshContext_Lambda([this]() { RefreshProjectContext(); })
 		.OnRestoreSession_Lambda([this]() { RestoreSession(); })
 		.OnNewSession_Lambda([this]() { NewSession(); })
-		.OnClear_Lambda([this]() { ClearChat(); })
+		.OnClear_Lambda([this]() { if (!RefuseWhileReplying()) { ClearChat(); } })
 		.OnExport_Lambda([this]() { ExportConversation(); })
 		.OnOpenConversation_Lambda([this](const FString& Id) { OpenConversation(Id); })
 		.OnDeleteConversation_Lambda([this](const FString& Id) { DeleteConversation(Id); });
@@ -776,10 +791,40 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildChatArea()
 		.BorderImage(FAppStyle::GetBrush("ToolPanel.DarkGroupBorder"))
 		.Padding(4.0f)
 		[
+			SNew(SOverlay)
+
+			+ SOverlay::Slot()
+			[
 			SNew(SRightClickDragBox)
 			.ScrollBox(ChatScrollBox)
 			[
 				ScrollBoxRef
+			]
+			]
+
+			+ SOverlay::Slot()
+			.HAlign(HAlign_Center)
+			.VAlign(VAlign_Bottom)
+			.Padding(0.0f, 0.0f, 0.0f, 8.0f)
+			[
+				SNew(SButton)
+				.ButtonStyle(&ClaudeChatStyle::ChipButtonStyle())
+				.Visibility_Lambda([this]()
+				{
+					return (bHasUnseenMessages && !IsScrolledToBottom()) ? EVisibility::Visible : EVisibility::Collapsed;
+				})
+				.ToolTipText(LOCTEXT("JumpToEndTip", "Ir para o fim da conversa e voltar a acompanhar a resposta"))
+				.OnClicked_Lambda([this]()
+				{
+					bHasUnseenMessages = false;
+					ScrollToEnd();
+					return FReply::Handled();
+				})
+				[
+					SNew(STextBlock)
+					.Text(LOCTEXT("JumpToEnd", "↓ Novas mensagens"))
+					.ColorAndOpacity_Lambda([]() { return FSlateColor(FClaudeTheme::TextPrimary()); })
+				]
 			]
 		];
 }
@@ -865,6 +910,18 @@ TSharedRef<SWidget> SClaudeEditorWidget::BuildStatusBar()
 			.Padding(8.0f, 0.0f, 0.0f, 0.0f)
 			[
 				SNew(STextBlock)
+				.Text(this, &SClaudeEditorWidget::GetUsageText)
+				.ToolTipText(this, &SClaudeEditorWidget::GetUsageTooltip)
+				.TextStyle(FAppStyle::Get(), "SmallText")
+				.ColorAndOpacity_Lambda([]() { return FSlateColor(FClaudeTheme::TextMuted()); })
+			]
+
+			+ SHorizontalBox::Slot()
+			.AutoWidth()
+			.VAlign(VAlign_Center)
+			.Padding(8.0f, 0.0f, 0.0f, 0.0f)
+			[
+				SNew(STextBlock)
 				.Visibility_Lambda([this]() { return IsCompact() ? EVisibility::Collapsed : EVisibility::Visible; })
 				.Text_Lambda([]() -> FText {
 					FString ProjectPath = FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath());
@@ -921,11 +978,7 @@ void SClaudeEditorWidget::AddMessage(const FString& Message, bool bIsUser)
 			.Actions(MakeMessageActions(Index, bIsUser))
 		];
 
-		// Only scroll to bottom if we were already there
-		if (bWasAtBottom)
-		{
-			ScrollToEnd();
-		}
+		FollowNewContent(bWasAtBottom);
 	}
 }
 
@@ -1386,6 +1439,10 @@ void SClaudeEditorWidget::OnClaudeResponse(const FString& Response, bool bSucces
 
 	bIsWaitingForResponse = false;
 	FClaudeUndoGroup::Get().EndResponse();
+	SyncActiveTab();
+
+	// Formatting the reply changes its height
+	const bool bWasAtBottom = IsScrolledToBottom();
 
 	if (bSuccess)
 	{
@@ -1421,24 +1478,14 @@ void SClaudeEditorWidget::OnClaudeResponse(const FString& Response, bool bSucces
 			AddMessage(FString::Printf(TEXT("Erro: %s"), *Response), false);
 		}
 	}
+	FollowNewContent(bWasAtBottom);
 
 	StreamingResponse.Empty();
 }
 
 void SClaudeEditorWidget::ClearChat()
 {
-	LastExchange.Reset();
-	if (ChatMessagesBox.IsValid())
-	{
-		ChatMessagesBox->ClearChildren();
-	}
-
-	MessageHistory.Empty();
-	bHasUserMessages = false;
-	FClaudeCodeSubsystem::Get().ClearHistory();
-	ResetStreamingState();
-
-	AddMessage(TEXT("Chat limpo. Pronto para novas perguntas!"), false);
+	StartEmptyConversation(TEXT("Chat limpo. Pronto para novas perguntas!"));
 }
 
 void SClaudeEditorWidget::CancelRequest()
@@ -1480,15 +1527,15 @@ void SClaudeEditorWidget::CancelRequest()
 
 void SClaudeEditorWidget::RestoreSession()
 {
-	if (bIsWaitingForResponse)
+	if (RefuseWhileReplying())
 	{
-		AddMessage(TEXT("Aguarde a resposta atual terminar antes de trocar de conversa."), false);
 		return;
 	}
 
-	if (FClaudeCodeSubsystem::Get().LoadSession())
+	const TArray<FClaudeConversationInfo> Conversations = FClaudeCodeSubsystem::Get().ListConversations();
+	if (Conversations.Num() > 0)
 	{
-		ShowLoadedConversation(TEXT("Conversa mais recente restaurada. O contexto foi carregado."));
+		OpenConversation(Conversations[0].Id);
 	}
 	else
 	{
@@ -1498,14 +1545,27 @@ void SClaudeEditorWidget::RestoreSession()
 
 void SClaudeEditorWidget::OpenConversation(const FString& ConversationId)
 {
-	if (bIsWaitingForResponse)
+	if (RefuseWhileReplying())
 	{
-		AddMessage(TEXT("Aguarde a resposta atual terminar antes de trocar de conversa."), false);
 		return;
 	}
 
+	const int32 OpenTab = Tabs->Find(ConversationId);
+	if (OpenTab != INDEX_NONE && OpenTab != Tabs->GetActiveIndex())
+	{
+		SwitchToTab(OpenTab);
+		return;
+	}
+
+	const bool bNewTab = OpenTab == INDEX_NONE && bHasUserMessages;
 	if (FClaudeCodeSubsystem::Get().LoadConversation(ConversationId))
 	{
+		if (bNewTab)
+		{
+			// The text being written goes along to the opened conversation
+			Tabs->GetActive().LastExchange = LastExchange;
+			Tabs->Open(ConversationId, FString());
+		}
 		ShowLoadedConversation(TEXT("Conversa anterior aberta. As próximas mensagens continuam a partir dela."));
 	}
 	else
@@ -1535,7 +1595,11 @@ void SClaudeEditorWidget::DeleteConversation(const FString& ConversationId)
 	if (bIsCurrent)
 	{
 		// The subsystem already started a fresh conversation; mirror that in the panel
-		NewSession();
+		StartEmptyConversation(TEXT("Conversa excluída. Pronto para uma nova."));
+	}
+	else if (Tabs->Close(Tabs->Find(ConversationId)))
+	{
+		RebuildTabStrip();
 	}
 }
 
@@ -1550,6 +1614,7 @@ void SClaudeEditorWidget::ShowLoadedConversation(const FString& Header)
 	}
 	MessageHistory.Empty();
 	ResetStreamingState();
+	SyncActiveTab();
 
 	const TArray<TPair<FString, FString>>& History = Subsystem.GetHistory();
 	if (History.Num() == 0)
@@ -1560,7 +1625,10 @@ void SClaudeEditorWidget::ShowLoadedConversation(const FString& Header)
 	}
 
 	bHasUserMessages = true;
-	AddMessage(Header, false);
+	if (!Header.IsEmpty())
+	{
+		AddMessage(Header, false);
+	}
 	for (int32 i = 0; i < History.Num(); ++i)
 	{
 		// The bubble text, without the selection context that was sent along with it
@@ -1570,7 +1638,7 @@ void SClaudeEditorWidget::ShowLoadedConversation(const FString& Header)
 	ScrollToEnd();
 }
 
-void SClaudeEditorWidget::NewSession()
+void SClaudeEditorWidget::StartEmptyConversation(const FString& Notice)
 {
 	LastExchange.Reset();
 	if (ChatMessagesBox.IsValid())
@@ -1580,17 +1648,218 @@ void SClaudeEditorWidget::NewSession()
 
 	MessageHistory.Empty();
 	bHasUserMessages = false;
-
 	FClaudeCodeSubsystem::Get().ClearHistory();
-
 	ResetStreamingState();
+	SyncActiveTab();
 
-	AddMessage(TEXT("Nova conversa iniciada. O contexto anterior foi limpo."), false);
+	AddMessage(Notice, false);
+}
+
+void SClaudeEditorWidget::NewSession()
+{
+	if (RefuseWhileReplying())
+	{
+		return;
+	}
+	if (bHasUserMessages)
+	{
+		// The text being written goes along to the new conversation
+		Tabs->GetActive().LastExchange = LastExchange;
+		Tabs->Open(FString(), FString());
+	}
+	StartEmptyConversation(TEXT("Nova conversa iniciada. As anteriores continuam no **Histórico**."));
+}
+
+bool SClaudeEditorWidget::RefuseWhileReplying() const
+{
+	if (!bIsWaitingForResponse)
+	{
+		return false;
+	}
+	FNotificationInfo Info(LOCTEXT("WaitForReply", "Aguarde a resposta atual terminar (ou pare com Esc) antes de trocar de conversa."));
+	Info.ExpireDuration = 4.0f;
+	FSlateNotificationManager::Get().AddNotification(Info);
+	return true;
+}
+
+TSharedRef<SWidget> SClaudeEditorWidget::BuildTabStrip()
+{
+	TSharedRef<SWidget> Strip = SNew(SBox)
+		.Padding(FMargin(6.0f, 4.0f, 6.0f, 0.0f))
+		// A single conversation needs no tabs
+		.Visibility_Lambda([this]() { return Tabs->Num() > 1 ? EVisibility::Visible : EVisibility::Collapsed; })
+		[
+			SNew(SScrollBox)
+			.Orientation(Orient_Horizontal)
+			.ScrollBarThickness(FVector2D(3.0f, 3.0f))
+			+ SScrollBox::Slot()
+			[
+				SAssignNew(TabStripBox, SHorizontalBox)
+			]
+		];
+	RebuildTabStrip();
+	return Strip;
+}
+
+void SClaudeEditorWidget::RebuildTabStrip()
+{
+	if (!TabStripBox.IsValid())
+	{
+		return;
+	}
+	TabStripBox->ClearChildren();
+
+	for (int32 Index = 0; Index < Tabs->Num(); ++Index)
+	{
+		const bool bActive = Index == Tabs->GetActiveIndex();
+		const FString& Title = Tabs->Get(Index).Title;
+		const FText Label = Title.IsEmpty() ? LOCTEXT("NewConversationTab", "Nova conversa") : FText::FromString(Title);
+
+		TabStripBox->AddSlot()
+		.AutoWidth()
+		.Padding(0.0f, 0.0f, 3.0f, 0.0f)
+		[
+			SNew(SBorder)
+			.BorderImage(FAppStyle::GetBrush("WhiteBrush"))
+			.BorderBackgroundColor_Lambda([bActive]() { return bActive ? FClaudeTheme::ChipFill() : FLinearColor::Transparent; })
+			.Padding(0.0f)
+			[
+				SNew(SHorizontalBox)
+
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				[
+					SNew(SButton)
+					.ButtonStyle(FAppStyle::Get(), "SimpleButton")
+					.ContentPadding(FMargin(6.0f, 2.0f, 2.0f, 2.0f))
+					.ToolTipText(Label)
+					.OnClicked_Lambda([this, Index]() { SwitchToTab(Index); return FReply::Handled(); })
+					[
+						SNew(SBox)
+						.MaxDesiredWidth(150.0f)
+						[
+							SNew(STextBlock)
+							.Text(Label)
+							.OverflowPolicy(ETextOverflowPolicy::Ellipsis)
+							.ColorAndOpacity_Lambda([bActive]() { return FSlateColor(bActive ? FClaudeTheme::TextPrimary() : FClaudeTheme::TextMuted()); })
+						]
+					]
+				]
+
+				+ SHorizontalBox::Slot()
+				.AutoWidth()
+				[
+					SNew(SButton)
+					.ButtonStyle(FAppStyle::Get(), "SimpleButton")
+					.ContentPadding(FMargin(4.0f, 2.0f))
+					.ToolTipText(LOCTEXT("CloseTabTip", "Fechar a aba (a conversa continua no Histórico)"))
+					.OnClicked_Lambda([this, Index]() { CloseTab(Index); return FReply::Handled(); })
+					[
+						SNew(STextBlock)
+						.Text(LOCTEXT("CloseTab", "×"))
+						.ColorAndOpacity_Lambda([]() { return FSlateColor(FClaudeTheme::TextMuted()); })
+					]
+				]
+			]
+		];
+	}
+}
+
+void SClaudeEditorWidget::SyncActiveTab()
+{
+	FClaudeCodeSubsystem& Subsystem = FClaudeCodeSubsystem::Get();
+	FConversationTab& Tab = Tabs->GetActive();
+	Tab.Id = Subsystem.GetCurrentConversationId();
+	Tab.Title = Subsystem.GetCurrentConversationTitle();
+	RebuildTabStrip();
+}
+
+void SClaudeEditorWidget::StoreActiveTab()
+{
+	FConversationTab& Tab = Tabs->GetActive();
+	Tab.LastExchange = LastExchange;
+	Tab.DraftText = CurrentInputText;
+	if (InputArea.IsValid())
+	{
+		Tab.DraftImages = InputArea->GetAttachedImagePaths();
+		Tab.DraftItems = InputArea->GetContextItems();
+	}
+}
+
+void SClaudeEditorWidget::SwitchToTab(int32 Index)
+{
+	if (Index == Tabs->GetActiveIndex() || !Tabs->IsValidIndex(Index) || RefuseWhileReplying())
+	{
+		return;
+	}
+	StoreActiveTab();
+	Tabs->Activate(Index);
+	ShowActiveTab();
+}
+
+void SClaudeEditorWidget::CloseTab(int32 Index)
+{
+	const bool bActive = Index == Tabs->GetActiveIndex();
+	if ((bActive && RefuseWhileReplying()) || !Tabs->Close(Index))
+	{
+		return;
+	}
+	if (bActive)
+	{
+		ShowActiveTab();
+	}
+	else
+	{
+		RebuildTabStrip();
+	}
+}
+
+void SClaudeEditorWidget::ShowActiveTab()
+{
+	const FConversationTab Tab = Tabs->GetActive();
+	if (FClaudeSessionManager::ConversationExists(Tab.Id) && FClaudeCodeSubsystem::Get().LoadConversation(Tab.Id))
+	{
+		ShowLoadedConversation(FString());
+		if (Tab.LastExchange.IsValid() && Tab.LastExchange->bSaved && MessageHistory.Num() >= 2)
+		{
+			// The last saved exchange is again the last one on screen
+			LastExchange = Tab.LastExchange;
+			LastExchange->HistoryIndex = MessageHistory.Num() - 2;
+			RebuildChatMessages();
+			ScrollToEnd();
+		}
+	}
+	else
+	{
+		StartEmptyConversation(TEXT("Conversa sem mensagens. Escreva a primeira pergunta abaixo."));
+	}
+
+	if (InputArea.IsValid())
+	{
+		InputArea->ClearText();
+		InputArea->SetText(Tab.DraftText);
+		CurrentInputText = Tab.DraftText;
+		InputArea->RestoreAttachments(Tab.DraftImages, Tab.DraftItems);
+		InputArea->SetFocusToInputBox();
+	}
 }
 
 bool SClaudeEditorWidget::IsClaudeAvailable() const
 {
 	return FClaudeCodeRunner::IsClaudeAvailable();
+}
+
+FText SClaudeEditorWidget::GetUsageText() const
+{
+	const FClaudeUsage Usage = FClaudeCodeSubsystem::Get().GetConversationUsage();
+	return Usage.IsEmpty() ? FText::GetEmpty() : FText::FromString(Usage.ToShortString());
+}
+
+FText SClaudeEditorWidget::GetUsageTooltip() const
+{
+	const FClaudeUsage Usage = FClaudeCodeSubsystem::Get().GetConversationUsage();
+	return FText::Format(LOCTEXT("UsageTip", "Total desta conversa\nEntrada: {0} tokens\nEntrada lida do cache: {1}\nEntrada gravada no cache: {2}\nSaída: {3}\n\nO valor em dólares é o preço da API. Com assinatura Pro/Max ele não é cobrado: serve só de referência."),
+		FText::AsNumber(Usage.InputTokens), FText::AsNumber(Usage.CacheReadTokens), FText::AsNumber(Usage.CacheWriteTokens), FText::AsNumber(Usage.OutputTokens));
 }
 
 FText SClaudeEditorWidget::GetStatusText() const
@@ -1799,11 +2068,7 @@ void SClaudeEditorWidget::StartStreamingResponse()
 			StreamingTextBlock->SetText(FText::FromString(CurrentSegmentText));
 		}
 
-		// Scroll-stickiness: only auto-scroll if the user was already pinned to bottom
-		if (bWasAtBottom)
-		{
-			ScrollToEnd();
-		}
+		FollowNewContent(bWasAtBottom);
 	}
 void SClaudeEditorWidget::OnClaudeStreamEvent(const FClaudeStreamEvent& Event)
 {
@@ -1812,6 +2077,9 @@ void SClaudeEditorWidget::OnClaudeStreamEvent(const FClaudeStreamEvent& Event)
 	{
 		return;
 	}
+
+	// Tool cards are taller than the "at bottom" tolerance: follow them too
+	const bool bWasAtBottom = IsScrolledToBottom();
 
 	switch (Event.Type)
 	{
@@ -1856,6 +2124,11 @@ void SClaudeEditorWidget::OnClaudeStreamEvent(const FClaudeStreamEvent& Event)
 	default:
 		UE_LOG(LogUnrealClaude, Log, TEXT("[StreamEvent] Unknown type: %d"), static_cast<int32>(Event.Type));
 		break;
+	}
+
+	if (Event.Type != EClaudeStreamEventType::SessionInit)
+	{
+		FollowNewContent(bWasAtBottom);
 	}
 }
 
@@ -2522,6 +2795,18 @@ void SClaudeEditorWidget::ScrollToEnd()
 	if (ChatScrollBox.IsValid())
 	{
 		ChatScrollBox->ScrollToEnd();
+	}
+}
+
+void SClaudeEditorWidget::FollowNewContent(bool bWasAtBottom)
+{
+	if (bWasAtBottom)
+	{
+		ScrollToEnd();
+	}
+	else
+	{
+		bHasUnseenMessages = true;
 	}
 }
 

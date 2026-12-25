@@ -49,6 +49,51 @@ void FClaudeSessionManagerSpec::Define()
 		});
 	});
 
+	Describe(TEXT("Usage"), [this]()
+	{
+		It("adds up the requests and survives saving and loading", [this]()
+		{
+			FClaudeUsage First;
+			First.InputTokens = 100;
+			First.OutputTokens = 50;
+			First.CostUsd = 0.02;
+			FClaudeUsage Second;
+			Second.CacheReadTokens = 12000;
+			Second.CacheWriteTokens = 200;
+			Second.CostUsd = 0.03;
+
+			FClaudeSessionManager Session;
+			Session.AddExchange(TEXT("teste de uso"), TEXT("ok"));
+			Session.AddUsage(First);
+			Session.AddUsage(Second);
+			TestTrue(TEXT("saved"), Session.SaveSession());
+
+			FClaudeSessionManager Loaded;
+			TestTrue(TEXT("loaded"), Loaded.LoadConversation(Session.GetCurrentConversationId()));
+			TestEqual(TEXT("title"), Loaded.GetCurrentTitle(), FString(TEXT("teste de uso")));
+			TestEqual(TEXT("total"), Loaded.GetUsage().GetTotalTokens(), static_cast<int64>(12350));
+			TestEqual(TEXT("cost"), Loaded.GetUsage().CostUsd, 0.05, 0.0001);
+
+			Session.DeleteSessionFile();
+			TestFalse(TEXT("file removed"), FClaudeSessionManager::ConversationExists(Session.GetCurrentConversationId()));
+			Loaded.ClearHistory();
+			TestTrue(TEXT("a new conversation starts from zero"), Loaded.GetUsage().IsEmpty());
+		});
+
+		It("is shown short, with decimal commas", [this]()
+		{
+			FClaudeUsage Usage;
+			Usage.InputTokens = 950;
+			TestEqual(TEXT("small, no cost"), Usage.ToShortString(), FString(TEXT("950 tokens")));
+			Usage.CacheReadTokens = 11450;
+			Usage.CostUsd = 0.05;
+			TestEqual(TEXT("thousands"), Usage.ToShortString(), FString(TEXT("12,4 mil tokens · US$ 0,05")));
+			Usage.CacheReadTokens = 2500000;
+			Usage.CostUsd = 0.001;
+			TestEqual(TEXT("millions, tiny cost"), Usage.ToShortString(), FString(TEXT("2,5 mi tokens · < US$ 0,01")));
+		});
+	});
+
 	Describe(TEXT("ExportToMarkdown"), [this]()
 	{
 		It("writes the title, details and the messages as the chat showed them, in order", [this]()

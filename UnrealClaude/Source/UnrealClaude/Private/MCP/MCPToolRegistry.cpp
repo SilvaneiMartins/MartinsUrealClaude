@@ -25,6 +25,9 @@
 #include "Tools/MCPTool_Widget.h"
 #include "Tools/MCPTool_Data.h"
 #include "Tools/MCPTool_Niagara.h"
+#include "Tools/MCPTool_Sequencer.h"
+#include "Tools/MCPTool_PCG.h"
+#include "Tools/MCPTool_Landscape.h"
 #include "Tools/MCPTool_LiveCoding.h"
 #include "Tools/MCPTool_AnimBlueprintModify.h"
 #include "Tools/MCPTool_AssetSearch.h"
@@ -94,6 +97,11 @@ void FMCPToolRegistry::RegisterBuiltinTools()
 	RegisterTool(MakeShared<FMCPTool_Widget>());
 	RegisterTool(MakeShared<FMCPTool_Data>());
 	RegisterTool(MakeShared<FMCPTool_Niagara>());
+
+	// Level Sequences, PCG graphs and landscape layers
+	RegisterTool(MakeShared<FMCPTool_Sequencer>());
+	RegisterTool(MakeShared<FMCPTool_PCG>());
+	RegisterTool(MakeShared<FMCPTool_Landscape>());
 	RegisterTool(MakeShared<FMCPTool_LiveCoding>());
 
 	RegisterTool(MakeShared<FMCPTool_AssetSearch>());

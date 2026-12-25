@@ -75,7 +75,7 @@ const TArray<FComposerCommand>& FComposerCommands::GetCommands()
 		{ EComposerCommand::Export, TEXT("exportar"), { TEXT("export") }, EArgs::None, FString(),
 			LOCTEXT("CmdExport", "Salva a conversa como Markdown em Saved/UnrealClaude/Exports") },
 		{ EComposerCommand::New, TEXT("nova"), { TEXT("new") }, EArgs::None, FString(),
-			LOCTEXT("CmdNew", "Começa uma nova conversa") },
+			LOCTEXT("CmdNew", "Começa uma nova conversa em outra aba") },
 		{ EComposerCommand::Clear, TEXT("limpar"), { TEXT("clear") }, EArgs::None, FString(),
 			LOCTEXT("CmdClear", "Limpa o chat e o contexto da conversa") },
 	};

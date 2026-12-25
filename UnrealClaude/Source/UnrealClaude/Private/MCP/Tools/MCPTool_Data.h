@@ -41,8 +41,4 @@ private:
 
 	/** Load the Data Table named by table_path */
 	UDataTable* LoadTable(const TSharedRef<FJsonObject>& Params, TOptional<FMCPToolResult>& OutError) const;
-
-	/** Check asset_name + package_path for a new asset; fills OutPackageName */
-	bool ValidateNewAsset(const TSharedRef<FJsonObject>& Params, const FString& DefaultFolder, FString& OutAssetName,
-		FString& OutPackageName, TOptional<FMCPToolResult>& OutError) const;
 };

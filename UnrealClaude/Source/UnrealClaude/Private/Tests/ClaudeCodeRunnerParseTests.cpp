@@ -141,6 +141,21 @@ void FClaudeCodeRunnerParseSpec::Define()
 			}
 		});
 
+		It("reads the token usage of the result", [this]()
+		{
+			const TArray<FClaudeStreamEvent> Events = Parse(
+				TEXT("{\"type\":\"result\",\"total_cost_usd\":0.05,\"usage\":{\"input_tokens\":10,\"cache_creation_input_tokens\":200,\"cache_read_input_tokens\":3000,\"output_tokens\":40},\"result\":\"Pronto\"}"));
+			if (TestEqual(TEXT("one event"), Events.Num(), 1))
+			{
+				const FClaudeUsage& Usage = Events[0].Usage;
+				TestEqual(TEXT("input"), Usage.InputTokens, static_cast<int64>(10));
+				TestEqual(TEXT("cache write"), Usage.CacheWriteTokens, static_cast<int64>(200));
+				TestEqual(TEXT("cache read"), Usage.CacheReadTokens, static_cast<int64>(3000));
+				TestEqual(TEXT("output"), Usage.OutputTokens, static_cast<int64>(40));
+				TestEqual(TEXT("cost"), Usage.CostUsd, 0.05, 0.0001);
+			}
+		});
+
 		It("turns stop_reason=refusal into a Refusal event and drops the text", [this]()
 		{
 			FClaudeCodeRunner Runner;
