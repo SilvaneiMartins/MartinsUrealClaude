@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "ClaudeSessionManager.h"
+#include "ClaudeLanguage.h"
 #include "UnrealClaudeConstants.h"
 #include "JsonUtils.h"
 #include "UnrealClaudeModule.h"
@@ -41,11 +42,11 @@ FString FClaudeUsage::ToShortString() const
 	FString Tokens;
 	if (Total >= 1000000)
 	{
-		Tokens = FString::Printf(TEXT("%.1f mi"), Total / 1000000.0);
+		Tokens = CLAUDE_TEXT("TokensMillions", "{0} mi", FString::Printf(TEXT("%.1f"), Total / 1000000.0));
 	}
 	else if (Total >= 1000)
 	{
-		Tokens = FString::Printf(TEXT("%.1f mil"), Total / 1000.0);
+		Tokens = CLAUDE_TEXT("TokensThousands", "{0} mil", FString::Printf(TEXT("%.1f"), Total / 1000.0));
 	}
 	else
 	{
@@ -56,7 +57,7 @@ FString FClaudeUsage::ToShortString() const
 	{
 		Result += CostUsd < 0.01 ? FString(TEXT(" · < US$ 0.01")) : FString::Printf(TEXT(" · US$ %.2f"), CostUsd);
 	}
-	return Result.Replace(TEXT("."), TEXT(","));
+	return FClaudeLanguage::IsEnglish() ? Result : Result.Replace(TEXT("."), TEXT(","));
 }
 
 FClaudeSessionManager::FClaudeSessionManager()
@@ -156,20 +157,22 @@ FString FClaudeSessionManager::GetExportsDirectory()
 
 FString FClaudeSessionManager::ExportToMarkdown(const FDateTime& ExportedAt) const
 {
-	FString Markdown = FString::Printf(TEXT("# %s\n\n"), Title.IsEmpty() ? TEXT("Conversa com o Claude") : *Title);
-	Markdown += FString::Printf(TEXT("- **Projeto:** %s\n"), FApp::GetProjectName());
-	Markdown += FString::Printf(TEXT("- **Modelo:** %s\n"), Model.IsEmpty() ? TEXT("padrão do Claude Code") : *Model);
+	FString Markdown = FString::Printf(TEXT("# %s\n\n"), Title.IsEmpty() ? *CLAUDE_TEXT("ExportTitle", "Conversa com o Claude") : *Title);
+	Markdown += CLAUDE_TEXT("ExportProject", "- **Projeto:** {0}\n", FApp::GetProjectName());
+	const FString ModelName = Model.IsEmpty() ? CLAUDE_TEXT("ExportDefaultModel", "padrão do Claude Code") : Model;
+	Markdown += CLAUDE_TEXT("ExportModel", "- **Modelo:** {0}\n", ModelName);
 	if (!Topic.IsEmpty())
 	{
-		Markdown += FString::Printf(TEXT("- **Assunto:** %s\n"), *Topic);
+		Markdown += CLAUDE_TEXT("ExportTopic", "- **Assunto:** {0}\n", Topic);
 	}
-	Markdown += FString::Printf(TEXT("- **Conversa:** %s\n"), *CurrentId);
-	Markdown += FString::Printf(TEXT("- **Exportada em:** %s\n"), *ExportedAt.ToString(TEXT("%d/%m/%Y %H:%M")));
+	Markdown += CLAUDE_TEXT("ExportId", "- **Conversa:** {0}\n", CurrentId);
+	Markdown += CLAUDE_TEXT("ExportDate", "- **Exportada em:** {0}\n",
+		ExportedAt.ToString(FClaudeLanguage::IsEnglish() ? TEXT("%Y-%m-%d %H:%M") : TEXT("%d/%m/%Y %H:%M")));
 
 	// The bubble text (attached context shows as "[Anexado: ...]"), not the full prompt sent to Claude
 	for (int32 i = 0; i < ConversationHistory.Num(); ++i)
 	{
-		Markdown += TEXT("\n---\n\n## Você\n\n") + GetDisplayPrompt(i).TrimStartAndEnd() + TEXT("\n");
+		Markdown += TEXT("\n---\n\n## ") + CLAUDE_TEXT("RoleUser", "Você") + TEXT("\n\n") + GetDisplayPrompt(i).TrimStartAndEnd() + TEXT("\n");
 		Markdown += TEXT("\n## Claude\n\n") + ConversationHistory[i].Value.TrimStartAndEnd() + TEXT("\n");
 	}
 	return Markdown;
@@ -179,12 +182,12 @@ bool FClaudeSessionManager::ExportToFile(FString& OutFilePath, FString& OutError
 {
 	if (ConversationHistory.Num() == 0)
 	{
-		OutError = TEXT("Esta conversa ainda não tem mensagens para exportar.");
+		OutError = CLAUDE_TEXT("ExportNothing", "Esta conversa ainda não tem mensagens para exportar.");
 		return false;
 	}
 
 	// "20261224-154000-como-criar-um-ator.md": sorts by date, readable in Explorer
-	FString Slug = FPaths::MakeValidFileName(Title.IsEmpty() ? TEXT("conversa") : Title, TEXT('-')).ToLower();
+	FString Slug = FPaths::MakeValidFileName(Title.IsEmpty() ? CLAUDE_TEXT("ExportFileName", "conversa") : Title, TEXT('-')).ToLower();
 	Slug.ReplaceInline(TEXT(" "), TEXT("-"));
 	Slug.ReplaceInline(TEXT("."), TEXT(""));
 	Slug = Slug.Left(50);
@@ -197,7 +200,7 @@ bool FClaudeSessionManager::ExportToFile(FString& OutFilePath, FString& OutError
 	OutFilePath = FPaths::Combine(GetExportsDirectory(), Now.ToString(TEXT("%Y%m%d-%H%M%S-")) + Slug + TEXT(".md"));
 	if (!FFileHelper::SaveStringToFile(ExportToMarkdown(Now), *OutFilePath, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
 	{
-		OutError = FString::Printf(TEXT("Não foi possível salvar %s"), *OutFilePath);
+		OutError = CLAUDE_TEXT("ExportNotSaved", "Não foi possível salvar {0}", OutFilePath);
 		return false;
 	}
 

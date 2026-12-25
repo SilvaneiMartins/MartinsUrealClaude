@@ -324,7 +324,7 @@ bool FClipboardImage_StreamJson_HandleEmptyOutput::RunTest(const FString& Parame
 	FString Parsed = Runner.ParseStreamJsonOutput(TEXT(""));
 
 	// Empty input should return user-friendly error (not crash or return raw JSON)
-	TestTrue("Should return error message for empty output", Parsed.Contains(TEXT("Error")));
+	TestTrue("Should return error message for empty output", Parsed.Contains(TEXT("Erro:")));
 
 	return true;
 }
@@ -654,7 +654,7 @@ bool FClipboardImage_StreamJson_ParseFailureReturnsErrorMessage::RunTest(const F
 	FString Parsed = Runner.ParseStreamJsonOutput(SimulatedOutput);
 
 	TestTrue("Should return error message on parse failure",
-		Parsed.Contains(TEXT("Error")));
+		Parsed.Contains(TEXT("Erro:")));
 	TestTrue("Should mention Output Log",
 		Parsed.Contains(TEXT("Output Log")));
 

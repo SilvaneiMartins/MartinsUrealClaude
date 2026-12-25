@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "ClaudeCliVersion.h"
+#include "ClaudeLanguage.h"
 #include "ClaudeAuthManager.h"
 #include "ClaudeCodeRunner.h"
 #include "UnrealClaudeModule.h"
@@ -262,7 +263,7 @@ void FClaudeCliVersion::ShowUpdateNotification()
 
 void FClaudeCliVersion::LaunchUpdate()
 {
-	if (!FClaudeAuthManager::OpenClaudeInTerminal(TEXT("update"), TEXT("Claude Code - Atualizar"), TEXT("claude-update"),
+	if (!FClaudeAuthManager::OpenClaudeInTerminal(TEXT("update"), CLAUDE_TEXT("CliUpdateWindow", "Claude Code - Atualizar"), TEXT("claude-update"),
 		TEXT("Update finished. You can close this window and return to Unreal.")))
 	{
 		return;

@@ -48,3 +48,15 @@ FString UUnrealClaudeUserSettings::GetClaudeCliOverride()
 	const FString Path = FPaths::ConvertRelativePathToFull(Settings->ClaudeCliPath.FilePath.TrimStartAndEnd().TrimQuotes());
 	return IFileManager::Get().FileExists(*Path) ? Path : FString();
 }
+
+#if WITH_EDITOR
+void UUnrealClaudeUserSettings::PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent)
+{
+	Super::PostEditChangeProperty(PropertyChangedEvent);
+
+	if (PropertyChangedEvent.GetPropertyName() == GET_MEMBER_NAME_CHECKED(UUnrealClaudeUserSettings, PanelLanguage))
+	{
+		FClaudeLanguage::Apply(PanelLanguage);
+	}
+}
+#endif

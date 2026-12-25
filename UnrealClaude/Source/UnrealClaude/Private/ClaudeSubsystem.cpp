@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "ClaudeSubsystem.h"
+#include "ClaudeLanguage.h"
 #include "UnrealClaudeSettings.h"
 #include "ClaudeCodeRunner.h"
 #include "ClaudeSessionManager.h"
@@ -250,7 +251,7 @@ bool FClaudeCodeSubsystem::ExportConversation(FString& OutFilePath, FString& Out
 {
 	if (!SessionManager.IsValid())
 	{
-		OutError = TEXT("Sessão indisponível.");
+		OutError = CLAUDE_TEXT("ExportNoSession", "Sessão indisponível.");
 		return false;
 	}
 	return SessionManager->ExportToFile(OutFilePath, OutError);

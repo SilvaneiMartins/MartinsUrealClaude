@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "ComposerMentions.h"
+#include "ClaudeLanguage.h"
 #include "Editor.h"
 #include "EngineUtils.h"
 #include "GameFramework/Actor.h"
@@ -59,8 +60,8 @@ FString FComposerMentions::MakeActorReference(const AActor& Actor)
 	const FString Label = Actor.GetActorLabel();
 	const FString ClassName = Actor.GetClass()->GetName();
 	return Label == Actor.GetName()
-		? FString::Printf(TEXT("Ator %s (%s)"), *Label, *ClassName)
-		: FString::Printf(TEXT("Ator %s (%s, nome interno %s)"), *Label, *ClassName, *Actor.GetName());
+		? CLAUDE_TEXT("ActorReference", "Ator {0} ({1})", Label, ClassName)
+		: CLAUDE_TEXT("ActorReferenceNamed", "Ator {0} ({1}, nome interno {2})", Label, ClassName, Actor.GetName());
 }
 
 FString FComposerMentions::MakeAssetReference(const FAssetData& Asset)

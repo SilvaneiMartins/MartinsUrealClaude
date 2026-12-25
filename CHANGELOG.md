@@ -10,6 +10,17 @@ Para publicar uma versão:
 2. Registre as mudanças aqui.
 3. Publique no GitHub uma release com a tag `vX.Y.Z`. É ela que o aviso de atualização do plugin consulta.
 
+## [1.3.0] - 2026-12-25
+
+### Adicionado
+
+- **Idioma do painel:** português (padrão) ou inglês, em **Opções → Idioma do painel** ou nas configurações locais. A troca vale na hora e não depende do idioma do editor.
+
+### Alterado
+
+- Com o painel em inglês, os comandos com `/` aparecem em inglês. Os nomes nos dois idiomas continuam valendo.
+- Os erros do Claude Code e o Quick Ask, que apareciam em inglês, agora seguem o idioma do painel.
+
 ## [1.2.0] - 2026-12-25
 
 ### Adicionado

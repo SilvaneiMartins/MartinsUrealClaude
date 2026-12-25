@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "ClaudeCodeRunner.h"
+#include "ClaudeLanguage.h"
 #include "UnrealClaudeModule.h"
 #include "UnrealClaudeConstants.h"
 #include "UnrealClaudeSettings.h"
@@ -235,7 +236,7 @@ bool FClaudeCodeRunner::ExecuteAsync(
 	if (!IsClaudeAvailable())
 	{
 		bIsExecuting = false;
-		OnComplete.ExecuteIfBound(TEXT("Claude CLI not found. Please install with: npm install -g @anthropic-ai/claude-code"), false);
+		OnComplete.ExecuteIfBound(CLAUDE_TEXT("RunnerNoCli", "Claude CLI não encontrada. Instale com: npm install -g @anthropic-ai/claude-code"), false);
 		return false;
 	}
 
@@ -266,7 +267,7 @@ bool FClaudeCodeRunner::ExecuteSync(const FClaudeRequestConfig& Config, FString&
 {
 	if (!IsClaudeAvailable())
 	{
-		OutResponse = TEXT("Claude CLI not found. Please install with: npm install -g @anthropic-ai/claude-code");
+		OutResponse = CLAUDE_TEXT("RunnerNoCli", "Claude CLI não encontrada. Instale com: npm install -g @anthropic-ai/claude-code");
 		return false;
 	}
 
@@ -689,7 +690,7 @@ FString FClaudeCodeRunner::ParseStreamJsonOutput(const FString& RawOutput)
 				if ((*MessageObj)->TryGetStringField(TEXT("stop_reason"), StopReason) && StopReason == TEXT("refusal"))
 				{
 					UE_LOG(LogUnrealClaude, Warning, TEXT("ParseStreamJsonOutput: Detected refusal in assistant message"));
-					return TEXT("Error: Response refused by content safety filter. Please rephrase your request.");
+					return CLAUDE_TEXT("Refused", "Resposta recusada pelo filtro de segurança. Reformule o pedido.");
 				}
 			}
 		}
@@ -701,7 +702,7 @@ FString FClaudeCodeRunner::ParseStreamJsonOutput(const FString& RawOutput)
 			if (JsonObj->TryGetStringField(TEXT("stop_reason"), StopReason) && StopReason == TEXT("refusal"))
 			{
 				UE_LOG(LogUnrealClaude, Warning, TEXT("ParseStreamJsonOutput: Detected refusal in result event"));
-				return TEXT("Error: Response refused by content safety filter. Please rephrase your request.");
+				return CLAUDE_TEXT("Refused", "Resposta recusada pelo filtro de segurança. Reformule o pedido.");
 			}
 
 			// Not a refusal — save the result text for later
@@ -776,7 +777,7 @@ FString FClaudeCodeRunner::ParseStreamJsonOutput(const FString& RawOutput)
 	// Last resort: return a user-friendly error instead of raw NDJSON
 	UE_LOG(LogUnrealClaude, Warning, TEXT("Failed to parse stream-json output (%d chars). Raw output logged below:"), RawOutput.Len());
 	UE_LOG(LogUnrealClaude, Warning, TEXT("%s"), *RawOutput.Left(2000));
-	return TEXT("Error: Failed to parse Claude's response. Check the Output Log for details.");
+	return CLAUDE_TEXT("RunnerUnreadable", "Erro: não foi possível ler a resposta do Claude. Veja o Output Log para detalhes.");
 }
 
 void FClaudeCodeRunner::ParseAndEmitNdjsonLine(const FString& JsonLine)
@@ -1483,14 +1484,14 @@ void FClaudeCodeRunner::ExecuteProcess()
 
 	if (ClaudePath.IsEmpty())
 	{
-		ReportError(TEXT("Claude CLI not found. Please install with: npm install -g @anthropic-ai/claude-code"));
+		ReportError(CLAUDE_TEXT("RunnerNoCli", "Claude CLI não encontrada. Instale com: npm install -g @anthropic-ai/claude-code"));
 		return;
 	}
 
 	if (!IFileManager::Get().FileExists(*ClaudePath))
 	{
 		UE_LOG(LogUnrealClaude, Error, TEXT("Claude path no longer exists: %s"), *ClaudePath);
-		ReportError(FString::Printf(TEXT("Claude CLI path invalid: %s"), *ClaudePath));
+		ReportError(CLAUDE_TEXT("RunnerBadPath", "Caminho inválido da Claude CLI: {0}", ClaudePath));
 		return;
 	}
 
@@ -1508,7 +1509,7 @@ void FClaudeCodeRunner::ExecuteProcess()
 
 	if (!CreateProcessPipes())
 	{
-		ReportError(TEXT("Failed to create pipe for Claude process"));
+		ReportError(CLAUDE_TEXT("RunnerNoPipe", "Não foi possível criar o canal de comunicação com o processo do Claude"));
 		return;
 	}
 
@@ -1519,15 +1520,8 @@ void FClaudeCodeRunner::ExecuteProcess()
 	{
 		CleanupHandles();
 
-		FString ErrorMsg = FString::Printf(
-			TEXT("Failed to start Claude process.\n\n")
-			TEXT("Claude Path: %s\n")
-			TEXT("Working Dir: %s\n\n")
-			TEXT("Command (truncated): %.200s..."),
-			*ClaudePath,
-			*WorkingDir,
-			*CommandLine
-		);
+		FString ErrorMsg = CLAUDE_TEXT("RunnerNoStart", "Não foi possível iniciar o processo do Claude.\n\nCaminho: {0}\nPasta: {1}\n\nComando (cortado): {2}...",
+			ClaudePath, WorkingDir, CommandLine.Left(200));
 		ReportError(ErrorMsg);
 		return;
 	}

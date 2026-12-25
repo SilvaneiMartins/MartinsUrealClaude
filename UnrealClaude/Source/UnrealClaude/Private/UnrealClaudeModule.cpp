@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "UnrealClaudeModule.h"
+#include "ClaudeLanguage.h"
 #include "UnrealClaudeCommands.h"
 #include "UnrealClaudeSettings.h"
 #include "UnrealClaudeStyle.h"
@@ -31,13 +32,16 @@
 
 DEFINE_LOG_CATEGORY(LogUnrealClaude);
 
-#define LOCTEXT_NAMESPACE "FUnrealClaudeModule"
+#define LOCTEXT_NAMESPACE "UnrealClaude"
 
 static const FName ClaudeTabName("ClaudeAssistant");
 
 void FUnrealClaudeModule::StartupModule()
 {
 	UE_LOG(LogUnrealClaude, Warning, TEXT("=== UnrealClaude BUILD 20260107-1450 THREAD_TESTS_DISABLED ==="));
+
+	// Before anything that shows or stores a text
+	FClaudeLanguage::Startup();
 
 	// Capture errors from the start so "Anexar log" also sees what happened while the editor loaded
 	FClaudeLogCapture::Get().Start();
@@ -75,14 +79,14 @@ void FUnrealClaudeModule::StartupModule()
 				.AutoHeight()
 				[
 					SNew(STextBlock)
-					.Text(LOCTEXT("QuickAskLabel", "Ask Claude a quick question:"))
+					.Text(LOCTEXT("QuickAskLabel", "Faça uma pergunta rápida ao Claude:"))
 				]
 				+ SVerticalBox::Slot()
 				.Padding(10, 0, 10, 10)
 				.FillHeight(1.0f)
 				[
 					SAssignNew(InputBox, SEditableTextBox)
-					.HintText(LOCTEXT("QuickAskHint", "Type your question here..."))
+					.HintText(LOCTEXT("QuickAskHint", "Escreva a pergunta e pressione Enter..."))
 					.OnTextCommitted_Lambda([QuickAskWindow](const FText& Text, ETextCommit::Type CommitType)
 					{
 						if (CommitType == ETextCommit::OnEnter && !Text.IsEmpty())
@@ -103,7 +107,7 @@ void FUnrealClaudeModule::StartupModule()
 									FNotificationInfo Info(FText::FromString(
 										bSuccess
 											? (Response.Len() > 300 ? Response.Left(300) + TEXT("...") : Response)
-											: TEXT("Error: ") + Response));
+											: CLAUDE_TEXT("ErrorMessage", "Erro: {0}", Response)));
 									Info.ExpireDuration = bSuccess ? 15.0f : 5.0f;
 									Info.bUseLargeFont = false;
 									Info.bUseSuccessFailIcons = true;

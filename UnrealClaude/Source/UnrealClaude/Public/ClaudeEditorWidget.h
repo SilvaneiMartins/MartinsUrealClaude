@@ -437,7 +437,14 @@ private:
 	/** Editor theme changed: the messages are rebuilt with the new colors (after the current reply, if any) */
 	void HandleThemeChanged(FGuid ThemeId);
 	FDelegateHandle ThemeChangedHandle;
-	bool bThemeRebuildPending = false;
+	bool bMessagesRebuildPending = false;
+
+	/** Panel language changed: retranslate the greeting and rebuild the messages */
+	void HandleLanguageChanged();
+
+	/** Greeting (or install instructions) shown when the panel opens */
+	FString MakeWelcomeMessage() const;
+	FString WelcomeMessage;
 
 	/** Check if scroll box is at or near the bottom */
 	bool IsScrolledToBottom() const;

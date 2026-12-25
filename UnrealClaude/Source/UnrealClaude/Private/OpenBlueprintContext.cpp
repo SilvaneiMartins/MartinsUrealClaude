@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "OpenBlueprintContext.h"
+#include "ClaudeLanguage.h"
 #include "BlueprintUtils.h"
 #include "Editor.h"
 #include "Subsystems/AssetEditorSubsystem.h"
@@ -25,10 +26,10 @@ namespace
 			return FString::Join(Items, TEXT(", "));
 		}
 		TArray<FString> Shown(Items.GetData(), Max);
-		return FString::Join(Shown, TEXT(", ")) + FString::Printf(TEXT(" ... e mais %d"), Items.Num() - Max);
+		return FString::Join(Shown, TEXT(", ")) + TEXT(" ") + CLAUDE_TEXT("AndMore", "... e mais {0}", Items.Num() - Max);
 	}
 
-	void DescribeGraphs(const TCHAR* Kind, const TArray<TObjectPtr<UEdGraph>>& Graphs, FString& Out)
+	void DescribeGraphs(const FString& Kind, const TArray<TObjectPtr<UEdGraph>>& Graphs, FString& Out)
 	{
 		for (const UEdGraph* Graph : Graphs)
 		{
@@ -44,10 +45,10 @@ namespace
 					Events.Add(Event->GetNodeTitle(ENodeTitleType::ListView).ToString());
 				}
 			}
-			Out += FString::Printf(TEXT("- %s %s: %d nós"), Kind, *Graph->GetName(), Graph->Nodes.Num());
+			Out += CLAUDE_TEXT("BPGraph", "- {0} {1}: {2} nós", Kind, Graph->GetName(), Graph->Nodes.Num());
 			if (Events.Num() > 0)
 			{
-				Out += TEXT("; eventos: ") + JoinLimited(Events, MaxEventsPerGraph);
+				Out += CLAUDE_TEXT("BPEvents", "; eventos: ") + JoinLimited(Events, MaxEventsPerGraph);
 			}
 			Out += TEXT("\n");
 		}
@@ -94,18 +95,18 @@ FString FOpenBlueprintContext::Describe(UBlueprint* Blueprint)
 		return FString();
 	}
 
-	FString Out = FString::Printf(TEXT("## Blueprint aberto no editor: %s\n"), *Blueprint->GetName());
-	Out += FString::Printf(TEXT("Caminho: %s (use blueprint_query com este caminho para ver nós e pinos)\n"), *Blueprint->GetPathName());
-	Out += FString::Printf(TEXT("Tipo: %s | Classe pai: %s\n"),
-		*FBlueprintUtils::GetBlueprintTypeString(Blueprint->BlueprintType),
-		Blueprint->ParentClass ? *Blueprint->ParentClass->GetName() : TEXT("(nenhuma)"));
+	FString Out = CLAUDE_TEXT("BPHeader", "## Blueprint aberto no editor: {0}\n", Blueprint->GetName());
+	Out += CLAUDE_TEXT("BPPath", "Caminho: {0} (use blueprint_query com este caminho para ver nós e pinos)\n", Blueprint->GetPathName());
+	const FString ParentName = Blueprint->ParentClass ? Blueprint->ParentClass->GetName() : CLAUDE_TEXT("BPNoParent", "(nenhuma)");
+	Out += CLAUDE_TEXT("BPType", "Tipo: {0} | Classe pai: {1}\n",
+		FBlueprintUtils::GetBlueprintTypeString(Blueprint->BlueprintType), ParentName);
 	if (Blueprint->Status == BS_Error)
 	{
-		Out += TEXT("Status: com erros de compilação\n");
+		Out += CLAUDE_TEXT("BPErrors", "Status: com erros de compilação\n");
 	}
 	else if (Blueprint->Status == BS_Dirty)
 	{
-		Out += TEXT("Status: alterado e ainda não compilado\n");
+		Out += CLAUDE_TEXT("BPDirty", "Status: alterado e ainda não compilado\n");
 	}
 
 	if (Blueprint->SimpleConstructionScript)
@@ -121,7 +122,7 @@ FString FOpenBlueprintContext::Describe(UBlueprint* Blueprint)
 		}
 		if (Components.Num() > 0)
 		{
-			Out += TEXT("Componentes: ") + JoinLimited(Components, MaxComponents) + TEXT("\n");
+			Out += CLAUDE_TEXT("BPComponents", "Componentes: ") + JoinLimited(Components, MaxComponents) + TEXT("\n");
 		}
 	}
 
@@ -137,12 +138,12 @@ FString FOpenBlueprintContext::Describe(UBlueprint* Blueprint)
 	}
 	if (Variables.Num() > 0)
 	{
-		Out += TEXT("Variáveis: ") + JoinLimited(Variables, MaxVariables) + TEXT("\n");
+		Out += CLAUDE_TEXT("BPVariables", "Variáveis: ") + JoinLimited(Variables, MaxVariables) + TEXT("\n");
 	}
 
-	Out += TEXT("Grafos:\n");
-	DescribeGraphs(TEXT("Grafo de eventos"), Blueprint->UbergraphPages, Out);
-	DescribeGraphs(TEXT("Função"), Blueprint->FunctionGraphs, Out);
+	Out += CLAUDE_TEXT("BPGraphs", "Grafos:\n");
+	DescribeGraphs(CLAUDE_TEXT("BPEventGraph", "Grafo de eventos"), Blueprint->UbergraphPages, Out);
+	DescribeGraphs(CLAUDE_TEXT("BPFunction", "Função"), Blueprint->FunctionGraphs, Out);
 	DescribeGraphs(TEXT("Macro"), Blueprint->MacroGraphs, Out);
 	return Out;
 }

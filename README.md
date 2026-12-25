@@ -558,8 +558,17 @@ A configuração é salva em `Config/DefaultEditor.ini`, na seção `[/Script/Un
 
 Em **Project Settings → Plugins → Unreal Claude (Local)** ficam as opções que dependem da máquina. Elas são salvas por usuário em `Saved/Config/<plataforma>/EditorPerProjectUserSettings.ini` e não vão para o controle de versão:
 
+- **Idioma do painel** (português por padrão) — veja [Idioma do painel](#idioma-do-painel).
 - **Caminho do Claude Code CLI** — use quando o `claude` está instalado num lugar que o plugin não encontra sozinho. Vazio procura nos locais do instalador nativo e do npm e no `PATH`. Um caminho que não existe é ignorado, com um aviso no Output Log.
 - **Porta do servidor MCP** (3000 por padrão) — troque se outro programa já usa a porta. Vale depois de reiniciar o editor. A ponte MCP e o hook de aprovação usam a porta nova automaticamente. Se você configurou o MCP à mão em outro cliente (um `.mcp.json` com `UNREAL_MCP_URL`, por exemplo), atualize lá também.
+
+### Idioma do painel
+
+Os textos do plugin (painel, menus, aprovações, avisos, ajuda e comandos com `/`) podem ficar em **português** ou **inglês**. Escolha em **Opções → Idioma do painel** ou em **Project Settings → Plugins → Unreal Claude (Local)**. A troca vale na hora e só para você.
+
+A opção não depende do idioma do editor e não o altera. O Claude responde no idioma em que você escreve. As mensagens que já estão no chat não são traduzidas, e as próprias páginas de configuração do plugin continuam em inglês.
+
+**Para quem altera o código:** os textos são escritos em português, com `LOCTEXT` (namespace `UnrealClaude`) ou `CLAUDE_TEXT` (quando o resultado é um `FString`), e a tradução fica em `ClaudeLanguageTexts.cpp`. Os testes `UnrealClaude.Language` falham se faltar uma tradução ou se o texto em português mudar só no código.
 
 ### Prompts de sistema personalizados
 

@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "ProjectContext.h"
+#include "ClaudeLanguage.h"
 #include "UnrealClaudeConstants.h"
 #include "UnrealClaudeModule.h"
 #include "Editor.h"
@@ -387,12 +388,11 @@ FString FProjectContextManager::GetContextSummary() const
 
 	if (!bHasContext)
 	{
-		return TEXT("No context gathered yet");
+		return CLAUDE_TEXT("NoContext", "Contexto ainda não coletado");
 	}
 
-	return FString::Printf(
-		TEXT("%s | %d files | %d classes | %d actors | %d assets"),
-		*CachedContext.ProjectName,
+	return CLAUDE_TEXT("ContextSummary", "{0} | {1} arquivos | {2} classes | {3} atores | {4} assets",
+		CachedContext.ProjectName,
 		CachedContext.SourceFiles.Num(),
 		CachedContext.UClasses.Num(),
 		CachedContext.LevelActors.Num(),

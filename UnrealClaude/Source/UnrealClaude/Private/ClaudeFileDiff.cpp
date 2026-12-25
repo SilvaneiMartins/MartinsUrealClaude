@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "ClaudeFileDiff.h"
+#include "ClaudeLanguage.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 
@@ -87,23 +88,23 @@ bool FClaudeFileDiff::ApplyEdits(const FString& Original, const TArray<FEdit>& E
 	{
 		const FString OldString = NormalizeLineEndings(Edits[Index].OldString);
 		const FString NewString = NormalizeLineEndings(Edits[Index].NewString);
-		const FString Which = Edits.Num() > 1 ? FString::Printf(TEXT(" (edição %d)"), Index + 1) : FString();
+		const FString Which = Edits.Num() > 1 ? CLAUDE_TEXT("DiffWhichEdit", " (edição {0})", Index + 1) : FString();
 
 		if (OldString.IsEmpty())
 		{
-			OutError = TEXT("Trecho a substituir vazio") + Which;
+			OutError = CLAUDE_TEXT("DiffEmpty", "Trecho a substituir vazio") + Which;
 			return false;
 		}
 
 		const int32 Count = CountOccurrences(Result, OldString);
 		if (Count == 0)
 		{
-			OutError = TEXT("O trecho a substituir não existe no arquivo atual") + Which;
+			OutError = CLAUDE_TEXT("DiffMissing", "O trecho a substituir não existe no arquivo atual") + Which;
 			return false;
 		}
 		if (Count > 1 && !Edits[Index].bReplaceAll)
 		{
-			OutError = FString::Printf(TEXT("O trecho a substituir aparece %d vezes no arquivo%s"), Count, *Which);
+			OutError = CLAUDE_TEXT("DiffRepeated", "O trecho a substituir aparece {0} vezes no arquivo", Count) + Which;
 			return false;
 		}
 
@@ -274,7 +275,7 @@ bool FClaudeFileDiff::BuildPreview(const FString& ToolName, const TSharedPtr<FJs
 {
 	if (ToolName != TEXT("Write") && ToolName != TEXT("Edit") && ToolName != TEXT("MultiEdit"))
 	{
-		OutError = TEXT("Não é uma edição de arquivo");
+		OutError = CLAUDE_TEXT("DiffNotAnEdit", "Não é uma edição de arquivo");
 		return false;
 	}
 
@@ -282,7 +283,7 @@ bool FClaudeFileDiff::BuildPreview(const FString& ToolName, const TSharedPtr<FJs
 	OutPreview.FilePath = GetString(ToolInput, TEXT("file_path"));
 	if (OutPreview.FilePath.IsEmpty())
 	{
-		OutError = TEXT("Caminho do arquivo ausente");
+		OutError = CLAUDE_TEXT("DiffNoPath", "Caminho do arquivo ausente");
 		return false;
 	}
 
@@ -290,7 +291,7 @@ bool FClaudeFileDiff::BuildPreview(const FString& ToolName, const TSharedPtr<FJs
 	OutPreview.bNewFile = !FPaths::FileExists(OutPreview.FilePath);
 	if (!OutPreview.bNewFile && !FFileHelper::LoadFileToString(Before, *OutPreview.FilePath))
 	{
-		OutError = TEXT("Não foi possível ler o arquivo atual");
+		OutError = CLAUDE_TEXT("DiffUnreadable", "Não foi possível ler o arquivo atual");
 		return false;
 	}
 
@@ -322,7 +323,7 @@ bool FClaudeFileDiff::BuildPreview(const FString& ToolName, const TSharedPtr<FJs
 		{
 			if (OutError.IsEmpty())
 			{
-				OutError = TEXT("Nenhuma edição");
+				OutError = CLAUDE_TEXT("DiffNoEdits", "Nenhuma edição");
 			}
 			return false;
 		}

@@ -38,7 +38,7 @@ struct FComposerCommand
 	/** Canonical name without the slash, as shown in the list (may have accents: matching ignores them) */
 	FString Name;
 
-	/** Other accepted names, e.g. English ones */
+	/** Other accepted names, e.g. the one of the other language */
 	TArray<FString> Aliases;
 
 	EArgs Args = EArgs::None;
@@ -96,7 +96,7 @@ public:
 	/** Choices of a EArgs::Choice command (models, effort levels); null otherwise */
 	static const TArray<FClaudeToolbarChoice>* GetChoices(EComposerCommand Id);
 
-	/** What the user types for a choice: its value, or "padrão" for the default (empty value) */
+	/** What the user types for a choice: its value, or "padrão" / "default" (panel in English) for the default (empty value) */
 	static FString GetChoiceToken(const FClaudeToolbarChoice& Choice);
 
 	/**

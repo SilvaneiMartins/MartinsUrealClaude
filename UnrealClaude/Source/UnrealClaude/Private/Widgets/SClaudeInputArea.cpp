@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "SClaudeInputArea.h"
+#include "ClaudeLanguage.h"
 #include "ClipboardImageUtils.h"
 #include "ClaudeTheme.h"
 #include "UnrealClaudeConstants.h"
@@ -767,7 +768,7 @@ void SClaudeInputArea::UseSelection()
 	}
 	else
 	{
-		AddContextItem({ TEXT("selection"), TEXT("Seleção: ") + Snapshot.Summary, Snapshot.PromptContext });
+		AddContextItem({ TEXT("selection"), CLAUDE_TEXT("SelectionChip", "Seleção: {0}", Snapshot.Summary), Snapshot.PromptContext });
 	}
 	SetFocusToInputBox();
 }
@@ -775,7 +776,7 @@ void SClaudeInputArea::UseSelection()
 void SClaudeInputArea::AttachRecentLog()
 {
 	// Everything still in the capture buffer (the most recent problems since the editor started)
-	const FLogErrorContext Log = FClaudeLogCapture::Get().BuildContext(0, TEXT("erros recentes desta sessão do editor"));
+	const FLogErrorContext Log = FClaudeLogCapture::Get().BuildContext(0, CLAUDE_TEXT("LogOrigin", "erros recentes desta sessão do editor"));
 	if (Log.IsEmpty())
 	{
 		ShowComposerNotification(LOCTEXT("NoLogErrors", "Nenhum erro ou warning no Output Log desde que o editor abriu."));
@@ -958,7 +959,7 @@ FReply SClaudeInputArea::OnDrop(const FGeometry& MyGeometry, const FDragDropEven
 		}
 		for (const FString& FolderPath : AssetOp->GetAssetPaths())
 		{
-			References.Add(FString::Printf(TEXT("Pasta %s"), *FolderPath));
+			References.Add(CLAUDE_TEXT("FolderReference", "Pasta {0}", FolderPath));
 		}
 		AssetOp->ResetToDefaultToolTip();
 	}
@@ -1581,7 +1582,7 @@ FReply SClaudeInputArea::HandleAttachImageClicked()
 		LOCTEXT("AttachImageDialogTitle", "Anexar imagem").ToString(),
 		LastImageDirectory.IsEmpty() ? FPaths::ProjectDir() : LastImageDirectory,
 		FString(),
-		TEXT("Imagens (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp"),
+		CLAUDE_TEXT("ImageFileFilter", "Imagens") + TEXT(" (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp"),
 		EFileDialogFlags::Multiple,
 		SelectedFiles);
 
@@ -1788,7 +1789,7 @@ void SClaudeInputArea::RebuildImagePreviewStrip()
 					{
 						return HandleRemoveImageClicked(Index);
 					})
-					.ToolTipText(LOCTEXT("RemoveImageTip", "Remove this image"))
+					.ToolTipText(LOCTEXT("RemoveImageTip", "Remover esta imagem"))
 					.ButtonStyle(FAppStyle::Get(), "SimpleButton")
 					.IsFocusable(false)
 				]

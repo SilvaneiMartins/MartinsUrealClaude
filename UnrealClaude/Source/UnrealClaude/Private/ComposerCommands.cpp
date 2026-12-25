@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "ComposerCommands.h"
+#include "ClaudeLanguage.h"
 #include "Widgets/SClaudeToolbar.h"
 
 #define LOCTEXT_NAMESPACE "UnrealClaude"
@@ -9,6 +10,7 @@ namespace
 {
 	/** Name typed for the choice with an empty value (CLI default) */
 	const TCHAR* DefaultChoiceToken = TEXT("padrão");
+	const TCHAR* DefaultChoiceTokenEnglish = TEXT("default");
 
 	/** "/name" and the rest of a single line, or false if Text doesn't start with '/' */
 	bool SplitCommandLine(const FString& Text, FString& OutName, FString& OutArgs, bool& bOutHasSpace)
@@ -51,35 +53,74 @@ namespace
 	}
 }
 
+namespace
+{
+	/** The names of both languages always work; the panel's language decides which one is shown */
+	TArray<FComposerCommand> MakeCommands(bool bEnglish)
+	{
+		using EArgs = FComposerCommand::EArgs;
+		auto Make = [bEnglish](EComposerCommand Id, const TCHAR* Portuguese, const TCHAR* English, const FText& Description,
+			EArgs Args = EArgs::None, const TCHAR* PortugueseHint = TEXT(""), const TCHAR* EnglishHint = TEXT(""))
+		{
+			FComposerCommand Command;
+			Command.Id = Id;
+			Command.Name = bEnglish ? English : Portuguese;
+			if (FCString::Strcmp(Portuguese, English) != 0)
+			{
+				Command.Aliases.Add(bEnglish ? Portuguese : English);
+			}
+			Command.Args = Args;
+			Command.ArgsHint = bEnglish ? EnglishHint : PortugueseHint;
+			Command.Description = Description;
+			return Command;
+		};
+
+		TArray<FComposerCommand> Commands = {
+			// Help first: "/" + Enter shouldn't wipe the conversation
+			Make(EComposerCommand::Help, TEXT("ajuda"), TEXT("help"),
+				LOCTEXT("CmdHelp", "Lista os comandos")),
+			Make(EComposerCommand::Model, TEXT("modelo"), TEXT("model"),
+				LOCTEXT("CmdModel", "Troca o modelo das próximas mensagens"), EArgs::Choice, TEXT("<modelo>"), TEXT("<model>")),
+			Make(EComposerCommand::Effort, TEXT("esforço"), TEXT("effort"),
+				LOCTEXT("CmdEffort", "Troca o nível de raciocínio"), EArgs::Choice, TEXT("<nível>"), TEXT("<level>")),
+			Make(EComposerCommand::Capture, TEXT("capturar"), TEXT("capture"),
+				LOCTEXT("CmdCapture", "Anexa uma captura do viewport; com uma pergunta, já envia"), EArgs::Optional, TEXT("[pergunta]"), TEXT("[question]")),
+			Make(EComposerCommand::Log, TEXT("log"), TEXT("log"),
+				LOCTEXT("CmdLog", "Anexa os erros e warnings recentes do Output Log")),
+			Make(EComposerCommand::Selection, TEXT("seleção"), TEXT("selection"),
+				LOCTEXT("CmdSelection", "Anexa os atores e assets selecionados")),
+			Make(EComposerCommand::Blueprint, TEXT("blueprint"), TEXT("blueprint"),
+				LOCTEXT("CmdBlueprint", "Anexa um resumo do Blueprint aberto no editor")),
+			Make(EComposerCommand::ReadOnly, TEXT("somenteleitura"), TEXT("readonly"),
+				LOCTEXT("CmdReadOnly", "Liga ou desliga o modo somente leitura (o Claude só consulta)")),
+			Make(EComposerCommand::Export, TEXT("exportar"), TEXT("export"),
+				LOCTEXT("CmdExport", "Salva a conversa como Markdown em Saved/UnrealClaude/Exports")),
+			Make(EComposerCommand::New, TEXT("nova"), TEXT("new"),
+				LOCTEXT("CmdNew", "Começa uma nova conversa em outra aba")),
+			Make(EComposerCommand::Clear, TEXT("limpar"), TEXT("clear"),
+				LOCTEXT("CmdClear", "Limpa o chat e o contexto da conversa")),
+		};
+		for (FComposerCommand& Command : Commands)
+		{
+			if (Command.Id == EComposerCommand::Capture)
+			{
+				Command.Aliases.Add(TEXT("print"));
+			}
+			else if (Command.Id == EComposerCommand::Blueprint)
+			{
+				Command.Aliases.Add(TEXT("bp"));
+			}
+		}
+		return Commands;
+	}
+}
+
 const TArray<FComposerCommand>& FComposerCommands::GetCommands()
 {
-	using EArgs = FComposerCommand::EArgs;
-	static const TArray<FComposerCommand> Commands = {
-		// Help first: "/" + Enter shouldn't wipe the conversation
-		{ EComposerCommand::Help, TEXT("ajuda"), { TEXT("help") }, EArgs::None, FString(),
-			LOCTEXT("CmdHelp", "Lista os comandos") },
-		{ EComposerCommand::Model, TEXT("modelo"), { TEXT("model") }, EArgs::Choice, TEXT("<modelo>"),
-			LOCTEXT("CmdModel", "Troca o modelo das próximas mensagens") },
-		{ EComposerCommand::Effort, TEXT("esforço"), { TEXT("effort") }, EArgs::Choice, TEXT("<nível>"),
-			LOCTEXT("CmdEffort", "Troca o nível de raciocínio") },
-		{ EComposerCommand::Capture, TEXT("capturar"), { TEXT("capture"), TEXT("print") }, EArgs::Optional, TEXT("[pergunta]"),
-			LOCTEXT("CmdCapture", "Anexa uma captura do viewport; com uma pergunta, já envia") },
-		{ EComposerCommand::Log, TEXT("log"), {}, EArgs::None, FString(),
-			LOCTEXT("CmdLog", "Anexa os erros e warnings recentes do Output Log") },
-		{ EComposerCommand::Selection, TEXT("seleção"), { TEXT("selection") }, EArgs::None, FString(),
-			LOCTEXT("CmdSelection", "Anexa os atores e assets selecionados") },
-		{ EComposerCommand::Blueprint, TEXT("blueprint"), { TEXT("bp") }, EArgs::None, FString(),
-			LOCTEXT("CmdBlueprint", "Anexa um resumo do Blueprint aberto no editor") },
-		{ EComposerCommand::ReadOnly, TEXT("somenteleitura"), { TEXT("readonly") }, EArgs::None, FString(),
-			LOCTEXT("CmdReadOnly", "Liga ou desliga o modo somente leitura (o Claude só consulta)") },
-		{ EComposerCommand::Export, TEXT("exportar"), { TEXT("export") }, EArgs::None, FString(),
-			LOCTEXT("CmdExport", "Salva a conversa como Markdown em Saved/UnrealClaude/Exports") },
-		{ EComposerCommand::New, TEXT("nova"), { TEXT("new") }, EArgs::None, FString(),
-			LOCTEXT("CmdNew", "Começa uma nova conversa em outra aba") },
-		{ EComposerCommand::Clear, TEXT("limpar"), { TEXT("clear") }, EArgs::None, FString(),
-			LOCTEXT("CmdClear", "Limpa o chat e o contexto da conversa") },
-	};
-	return Commands;
+	// One list per language: callers keep pointers to the commands
+	static const TArray<FComposerCommand> Portuguese = MakeCommands(false);
+	static const TArray<FComposerCommand> English = MakeCommands(true);
+	return FClaudeLanguage::IsEnglish() ? English : Portuguese;
 }
 
 FString FComposerCommands::Fold(const FString& Text)
@@ -214,7 +255,11 @@ const TArray<FClaudeToolbarChoice>* FComposerCommands::GetChoices(EComposerComma
 
 FString FComposerCommands::GetChoiceToken(const FClaudeToolbarChoice& Choice)
 {
-	return Choice.Value.IsEmpty() ? FString(DefaultChoiceToken) : Choice.Value;
+	if (!Choice.Value.IsEmpty())
+	{
+		return Choice.Value;
+	}
+	return FClaudeLanguage::IsEnglish() ? DefaultChoiceTokenEnglish : DefaultChoiceToken;
 }
 
 bool FComposerCommands::ResolveChoice(const TArray<FClaudeToolbarChoice>& Choices, const FString& Arg, FString& OutValue)
@@ -225,11 +270,11 @@ bool FComposerCommands::ResolveChoice(const TArray<FClaudeToolbarChoice>& Choice
 		return false;
 	}
 
-	// Exact value or label first ("default" is the CLI's own word for it)
+	// Exact value or label first; the default is accepted in both languages
 	for (const FClaudeToolbarChoice& Choice : Choices)
 	{
 		if (Folded == Fold(GetChoiceToken(Choice)) || Folded == Fold(Choice.Label.ToString())
-			|| (Choice.Value.IsEmpty() && Folded == TEXT("default")))
+			|| (Choice.Value.IsEmpty() && (Folded == DefaultChoiceTokenEnglish || Folded == Fold(DefaultChoiceToken))))
 		{
 			OutValue = Choice.Value;
 			return true;
@@ -269,7 +314,7 @@ FString FComposerCommands::DescribeChoices(const TArray<FClaudeToolbarChoice>& C
 
 FString FComposerCommands::MakeHelpText()
 {
-	FString Help = TEXT("**Comandos** (digite `/` na caixa de mensagem para ver a lista):\n\n");
+	FString Help = CLAUDE_TEXT("HelpTextHeader", "**Comandos** (digite `/` na caixa de mensagem para ver a lista):\n\n");
 	for (const FComposerCommand& Command : GetCommands())
 	{
 		Help += FString::Printf(TEXT("• `/%s%s` — %s\n"),
@@ -278,10 +323,10 @@ FString FComposerCommands::MakeHelpText()
 			*Command.Description.ToString());
 		if (const TArray<FClaudeToolbarChoice>* Choices = GetChoices(Command.Id))
 		{
-			Help += FString::Printf(TEXT("    opções: %s\n"), *DescribeChoices(*Choices));
+			Help += CLAUDE_TEXT("HelpTextChoices", "    opções: {0}\n", DescribeChoices(*Choices));
 		}
 	}
-	Help += TEXT("\nOs comandos rodam no editor e não são enviados ao Claude.");
+	Help += CLAUDE_TEXT("HelpTextFooter", "\nOs comandos rodam no editor e não são enviados ao Claude.");
 	return Help;
 }
 

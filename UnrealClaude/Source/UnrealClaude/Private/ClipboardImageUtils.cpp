@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "ClipboardImageUtils.h"
+#include "ClaudeLanguage.h"
 #include "UnrealClaudeModule.h"
 #include "UnrealClaudeConstants.h"
 #include "HAL/PlatformProcess.h"
@@ -391,7 +392,7 @@ bool FClipboardImageUtils::CaptureViewportToFile(FString& OutFilePath, const FSt
 	}
 	if (!Viewport)
 	{
-		OutError = TEXT("Nenhum viewport disponível. Abra um nível ou inicie o PIE.");
+		OutError = CLAUDE_TEXT("CaptureNoViewport", "Nenhum viewport disponível. Abra um nível ou inicie o PIE.");
 		return false;
 	}
 
@@ -399,7 +400,7 @@ bool FClipboardImageUtils::CaptureViewportToFile(FString& OutFilePath, const FSt
 	TArray<FColor> Pixels;
 	if (Size.X <= 0 || Size.Y <= 0 || !Viewport->ReadPixels(Pixels) || Pixels.Num() != Size.X * Size.Y)
 	{
-		OutError = TEXT("Não foi possível ler os pixels do viewport.");
+		OutError = CLAUDE_TEXT("CaptureNoPixels", "Não foi possível ler os pixels do viewport.");
 		return false;
 	}
 
@@ -429,13 +430,13 @@ bool FClipboardImageUtils::CaptureViewportToFile(FString& OutFilePath, const FSt
 	if (!ImageWrapper.IsValid()
 		|| !ImageWrapper->SetRaw(Resized.GetData(), Resized.Num() * sizeof(FColor), Width, Height, ERGBFormat::BGRA, 8))
 	{
-		OutError = TEXT("Não foi possível converter a captura para PNG.");
+		OutError = CLAUDE_TEXT("CaptureNoPng", "Não foi possível converter a captura para PNG.");
 		return false;
 	}
 	const TArray64<uint8>& PngData = ImageWrapper->GetCompressed();
 	if (PngData.Num() == 0 || PngData.Num() > UnrealClaudeConstants::ClipboardImage::MaxImageFileSize)
 	{
-		OutError = TEXT("A captura do viewport ficou grande demais para enviar.");
+		OutError = CLAUDE_TEXT("CaptureTooBig", "A captura do viewport ficou grande demais para enviar.");
 		return false;
 	}
 
@@ -444,7 +445,7 @@ bool FClipboardImageUtils::CaptureViewportToFile(FString& OutFilePath, const FSt
 		Now.GetYear(), Now.GetMonth(), Now.GetDay(), Now.GetHour(), Now.GetMinute(), Now.GetSecond(), Now.GetMillisecond()));
 	if (!FFileHelper::SaveArrayToFile(PngData, *OutFilePath))
 	{
-		OutError = TEXT("Não foi possível salvar a captura do viewport.");
+		OutError = CLAUDE_TEXT("CaptureNotSaved", "Não foi possível salvar a captura do viewport.");
 		return false;
 	}
 

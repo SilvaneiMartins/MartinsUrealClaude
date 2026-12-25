@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "ClaudeReadOnlyMode.h"
+#include "ClaudeLanguage.h"
 #include "Misc/ConfigCacheIni.h"
 
 namespace
@@ -46,7 +47,8 @@ bool FClaudeReadOnlyMode::AllowsTool(bool bToolIsReadOnly)
 
 FString FClaudeReadOnlyMode::MakeBlockedError(const FString& ToolName)
 {
-	return FString::Printf(TEXT("'%s' was blocked: read-only mode is on in the editor (Martins Unreal Claude > Options > Somente leitura). Only query tools are available; tell the user what you would change instead of changing it."), *ToolName);
+	return FString::Printf(TEXT("'%s' was blocked: read-only mode is on in the editor (Martins Unreal Claude > %s). Only query tools are available; tell the user what you would change instead of changing it."),
+		*ToolName, *CLAUDE_TEXT("ReadOnlyMenuPath", "Opções > Somente leitura"));
 }
 
 const TArray<FString>& FClaudeReadOnlyMode::GetCliAllowedTools()

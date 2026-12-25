@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "ClaudeLogCapture.h"
+#include "ClaudeLanguage.h"
 #include "UnrealClaudeModule.h"
 #include "Containers/Ticker.h"
 #include "HAL/FileManager.h"
@@ -46,11 +47,11 @@ namespace
 		TArray<FString> Parts;
 		if (Errors > 0)
 		{
-			Parts.Add(FString::FromInt(Errors) + (Errors == 1 ? TEXT(" erro") : TEXT(" erros")));
+			Parts.Add(Errors == 1 ? CLAUDE_TEXT("OneError", "1 erro") : CLAUDE_TEXT("Errors", "{0} erros", Errors));
 		}
 		if (Warnings > 0)
 		{
-			Parts.Add(FString::FromInt(Warnings) + (Warnings == 1 ? TEXT(" warning") : TEXT(" warnings")));
+			Parts.Add(Warnings == 1 ? CLAUDE_TEXT("OneWarning", "1 warning") : CLAUDE_TEXT("Warnings", "{0} warnings", Warnings));
 		}
 		return FString::Join(Parts, TEXT(", "));
 	}
@@ -84,10 +85,10 @@ namespace
 	{
 		const FCapturedLogLine& Line = *Entry.Line;
 		FString Text = FString::Printf(TEXT("- [%s] %s: %s"),
-			IsError(Line.Verbosity) ? TEXT("Erro") : TEXT("Warning"), *Line.Category.ToString(), *Truncate(Line.Message));
+			IsError(Line.Verbosity) ? *CLAUDE_TEXT("LogError", "Erro") : TEXT("Warning"), *Line.Category.ToString(), *Truncate(Line.Message));
 		if (Entry.Count > 1)
 		{
-			Text += FString::Printf(TEXT(" (repetiu %d vezes)"), Entry.Count);
+			Text += CLAUDE_TEXT("LogRepeated", " (repetiu {0} vezes)", Entry.Count);
 		}
 		return Text + TEXT("\n");
 	}
@@ -247,10 +248,8 @@ FLogErrorContext FClaudeLogCapture::BuildContext(uint64 SinceSeq, const FString&
 	const TArray<FDedupedEntry> WarningEntries = Dedupe(Warnings);
 
 	FString& Prompt = Context.PromptContext;
-	Prompt = FString::Printf(TEXT("## Erros e warnings do Output Log da Unreal (%s)\n"), *Origin);
-	Prompt += TEXT("Encontre a causa no código C++, nos Blueprints ou nos assets do projeto e explique como corrigir.\n");
-	Prompt += FString::Printf(TEXT("Log completo desta sessão do editor: %s\n\n"),
-		*FPaths::ConvertRelativePathToFull(FPlatformOutputDevices::GetAbsoluteLogFilename()));
+	Prompt = CLAUDE_TEXT("LogPrompt", "## Erros e warnings do Output Log da Unreal ({0})\nEncontre a causa no código C++, nos Blueprints ou nos assets do projeto e explique como corrigir.\nLog completo desta sessão do editor: {1}\n\n",
+		Origin, FPaths::ConvertRelativePathToFull(FPlatformOutputDevices::GetAbsoluteLogFilename()));
 
 	int32 Written = 0;
 	for (const FDedupedEntry& Entry : ErrorEntries)
@@ -272,7 +271,7 @@ FLogErrorContext FClaudeLogCapture::BuildContext(uint64 SinceSeq, const FString&
 	const int32 Distinct = ErrorEntries.Num() + WarningEntries.Num();
 	if (Distinct > MaxContextEntries)
 	{
-		Prompt += FString::Printf(TEXT("- ... e mais %d mensagens diferentes (veja o log completo)\n"), Distinct - MaxContextEntries);
+		Prompt += CLAUDE_TEXT("LogMore", "- ... e mais {0} mensagens diferentes (veja o log completo)\n", Distinct - MaxContextEntries);
 	}
 
 	Context.Summary = MakeSummary(Context.ErrorCount, Context.WarningCount);
@@ -291,8 +290,7 @@ FLogErrorContext FClaudeLogCapture::BuildLiveCodingContext() const
 
 	FLogErrorContext Context;
 	FString& Prompt = Context.PromptContext;
-	Prompt = TEXT("## Falha na compilação do Live Coding\n");
-	Prompt += TEXT("O Live Coding não conseguiu compilar o C++ do projeto. Encontre a causa no código e explique como corrigir.\n");
+	Prompt = CLAUDE_TEXT("LiveCodingContext", "## Falha na compilação do Live Coding\nO Live Coding não conseguiu compilar o C++ do projeto. Encontre a causa no código e explique como corrigir.\n");
 
 	// Compiler errors live in the UnrealBuildTool log, not in the editor log
 	const FString UbtLog = GetUbtLogPath();
@@ -312,24 +310,24 @@ FLogErrorContext FClaudeLogCapture::BuildLiveCodingContext() const
 
 	if (CompilerErrors.Num() > 0)
 	{
-		Prompt += FString::Printf(TEXT("\nErros do compilador (de %s):\n"), *FPaths::ConvertRelativePathToFull(UbtLog));
+		Prompt += CLAUDE_TEXT("CompilerErrors", "\nErros do compilador (de {0}):\n", FPaths::ConvertRelativePathToFull(UbtLog));
 		for (int32 i = 0; i < CompilerErrors.Num() && i < MaxCompilerErrors; ++i)
 		{
 			Prompt += TEXT("- ") + Truncate(CompilerErrors[i]) + TEXT("\n");
 		}
 		if (CompilerErrors.Num() > MaxCompilerErrors)
 		{
-			Prompt += FString::Printf(TEXT("- ... e mais %d (veja o arquivo)\n"), CompilerErrors.Num() - MaxCompilerErrors);
+			Prompt += CLAUDE_TEXT("CompilerErrorsMore", "- ... e mais {0} (veja o arquivo)\n", CompilerErrors.Num() - MaxCompilerErrors);
 		}
 	}
 	else
 	{
-		Prompt += FString::Printf(TEXT("\nNão encontrei os erros do compilador no log do UnrealBuildTool (%s). Se precisar, leia esse arquivo ou a janela do Live Coding.\n"),
-			*FPaths::ConvertRelativePathToFull(UbtLog));
+		Prompt += CLAUDE_TEXT("CompilerErrorsMissing", "\nNão encontrei os erros do compilador no log do UnrealBuildTool ({0}). Se precisar, leia esse arquivo ou a janela do Live Coding.\n",
+			FPaths::ConvertRelativePathToFull(UbtLog));
 	}
 
 	// Live Coding's own messages since the compile started
-	Prompt += TEXT("\nMensagens do Live Coding:\n");
+	Prompt += CLAUDE_TEXT("LiveCodingMessages", "\nMensagens do Live Coding:\n");
 	int32 LiveCodingErrors = 0;
 	for (const FCapturedLogLine& Line : GetLinesSince(StartSeq))
 	{
@@ -343,6 +341,6 @@ FLogErrorContext FClaudeLogCapture::BuildLiveCodingContext() const
 	Context.ErrorCount = FMath::Max(CompilerErrors.Num(), LiveCodingErrors);
 	Context.Summary = CompilerErrors.Num() > 0
 		? FString::Printf(TEXT("Live Coding: %s"), *MakeSummary(CompilerErrors.Num(), 0))
-		: TEXT("Live Coding falhou");
+		: CLAUDE_TEXT("LiveCodingFailedChip", "Live Coding falhou");
 	return Context;
 }

@@ -26,7 +26,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/PlatformApplicationMisc.h"
 
-#define LOCTEXT_NAMESPACE "MarkdownWidget"
+#define LOCTEXT_NAMESPACE "UnrealClaude"
 
 // Helper function to check if a character is alphanumeric (word character)
 static bool IsAlphanumeric(TCHAR Ch)

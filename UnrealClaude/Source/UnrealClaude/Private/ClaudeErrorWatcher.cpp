@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "ClaudeErrorWatcher.h"
+#include "ClaudeLanguage.h"
 #include "ClaudeLogCapture.h"
 #include "ClaudeEditorWidget.h"
 #include "UnrealClaudeSettings.h"
@@ -56,7 +57,7 @@ void FClaudeErrorWatcher::HandleEndPIE(bool bIsSimulating)
 void FClaudeErrorWatcher::ReportPIEProblems()
 {
 	// Only Blueprint/script warnings count here: engine warnings during PIE are mostly noise
-	const FLogErrorContext Context = FClaudeLogCapture::Get().BuildContext(PIEStartSeq, TEXT("ao testar o jogo no editor (PIE)"), true);
+	const FLogErrorContext Context = FClaudeLogCapture::Get().BuildContext(PIEStartSeq, CLAUDE_TEXT("PIEOrigin", "ao testar o jogo no editor (PIE)"), true);
 	if (Context.IsEmpty())
 	{
 		return;
@@ -66,9 +67,9 @@ void FClaudeErrorWatcher::ReportPIEProblems()
 	ShowHelpNotification(
 		FText::Format(LOCTEXT("PIEProblems", "O teste do jogo terminou com {0}."), FText::FromString(Context.Summary)),
 		TEXT("pie"),
-		TEXT("Erros do PIE: ") + Context.Summary,
+		CLAUDE_TEXT("PIEErrorsChip", "Erros do PIE: {0}", Context.Summary),
 		Context.PromptContext,
-		TEXT("Esses erros aconteceram enquanto eu testava o jogo. Qual é a causa e como corrijo?"));
+		CLAUDE_TEXT("PIEPrompt", "Esses erros aconteceram enquanto eu testava o jogo. Qual é a causa e como corrijo?"));
 }
 
 void FClaudeErrorWatcher::HandleLiveCodingFailed()
@@ -85,7 +86,7 @@ void FClaudeErrorWatcher::HandleLiveCodingFailed()
 		TEXT("livecoding"),
 		Context.Summary,
 		Context.PromptContext,
-		TEXT("A compilação do Live Coding falhou. Qual é a causa e como corrijo o código?"));
+		CLAUDE_TEXT("LiveCodingPrompt", "A compilação do Live Coding falhou. Qual é a causa e como corrijo o código?"));
 }
 
 void FClaudeErrorWatcher::ShowHelpNotification(const FText& Message, const FString& ContextKey, const FString& Label,

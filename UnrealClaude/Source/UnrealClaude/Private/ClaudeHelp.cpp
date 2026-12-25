@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "ClaudeHelp.h"
+#include "ClaudeLanguage.h"
 #include "ComposerCommands.h"
 
 #define LOCTEXT_NAMESPACE "UnrealClaude"
@@ -11,7 +12,7 @@ namespace
 	FText MakeCommandsAnswer()
 	{
 		return FText::FromString(FComposerCommands::MakeHelpText()
-			+ TEXT("\n\nUse as setas para escolher, **Enter** para rodar e **Tab** para só completar. Acentos e maiúsculas não importam, e os nomes em inglês (`/model`, `/new`...) também valem."));
+			+ CLAUDE_TEXT("HelpCommandsKeys", "\n\nUse as setas para escolher, **Enter** para rodar e **Tab** para só completar. Acentos e maiúsculas não importam, e os nomes em inglês (`/model`, `/new`...) também valem."));
 	}
 
 	TArray<FClaudeHelpSection> MakeSections()
@@ -140,6 +141,8 @@ namespace
 			{ LOCTEXT("HelpSecSettings", "Configurações"), {
 				{ LOCTEXT("HelpQSettings", "Onde ficam as configurações do projeto?"),
 				  LOCTEXT("HelpASettings", "Em **Project Settings → Plugins → Unreal Claude**. Elas valem para toda a equipe:\n\n- **Default model** e **Default effort:** usados quando o chat está em **Padrão**.\n- **Check for updates:** avisos de versão nova do Claude Code e do plugin.\n- **Offer help:** avisos de erro do Live Coding e do Play.\n- **Auto-approve:** pulam os pedidos de aprovação. Deixe desligadas, a menos que confie totalmente no que será executado.") },
+				{ LOCTEXT("HelpQLanguage", "Como mudo o idioma do painel?"),
+				  LOCTEXT("HelpALanguage", "Em **Opções → Idioma do painel**, ou em **Project Settings → Plugins → Unreal Claude (Local)**. A troca vale na hora e só para você.\n\nMudam os textos do plugin: painel, menus, aprovações, ajuda e comandos. As mensagens que já estão no chat ficam como estavam. O idioma do editor não muda, e o Claude responde no idioma em que você escreve.") },
 				{ LOCTEXT("HelpQLocal", "Onde mudo o caminho do Claude Code e a porta?"),
 				  LOCTEXT("HelpALocal", "Em **Project Settings → Plugins → Unreal Claude (Local)**. Essas opções valem só para você. A porta nova (o padrão é 3000) só vale depois de reiniciar o editor.") },
 			} },
@@ -160,7 +163,13 @@ namespace
 
 const TArray<FClaudeHelpSection>& FClaudeHelp::GetSections()
 {
-	static const TArray<FClaudeHelpSection> Sections = MakeSections();
+	// One list per language: the commands answer is built once, and the help window keeps pointers to the entries
+	static TArray<FClaudeHelpSection> Portuguese, English;
+	TArray<FClaudeHelpSection>& Sections = FClaudeLanguage::IsEnglish() ? English : Portuguese;
+	if (Sections.Num() == 0)
+	{
+		Sections = MakeSections();
+	}
 	return Sections;
 }
 

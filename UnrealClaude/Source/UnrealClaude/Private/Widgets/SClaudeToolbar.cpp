@@ -2,6 +2,7 @@
 
 #include "SClaudeToolbar.h"
 #include "SClaudeHelp.h"
+#include "ClaudeLanguage.h"
 #include "ClaudeAuthManager.h"
 #include "ClaudeCodeRunner.h"
 #include "ClaudeSubsystem.h"
@@ -508,6 +509,25 @@ TSharedRef<SWidget> SClaudeToolbar::BuildOverflowMenu() const
 			FIsActionChecked::CreateLambda([this]() { return bSelectionMode.Get(); })),
 		NAME_None,
 		EUserInterfaceActionType::ToggleButton);
+	MenuBuilder.AddSubMenu(
+		LOCTEXT("PanelLanguage", "Idioma do painel (Language)"),
+		LOCTEXT("PanelLanguageTip", "Idioma dos textos do plugin. Não muda o idioma do editor nem o das respostas: o Claude responde no idioma em que você escreve"),
+		FNewMenuDelegate::CreateLambda([](FMenuBuilder& SubMenu)
+		{
+			auto AddLanguage = [&SubMenu](EClaudePanelLanguage Language, const FText& Name)
+			{
+				SubMenu.AddMenuEntry(Name, FText::GetEmpty(), FSlateIcon(),
+					FUIAction(
+						FExecuteAction::CreateLambda([Language]() { FClaudeLanguage::Choose(Language); }),
+						FCanExecuteAction(),
+						FIsActionChecked::CreateLambda([Language]() { return FClaudeLanguage::Get() == Language; })),
+					NAME_None,
+					EUserInterfaceActionType::RadioButton);
+			};
+			// Always written in their own language
+			AddLanguage(EClaudePanelLanguage::Portuguese, FText::FromString(TEXT("Português (Brasil)")));
+			AddLanguage(EClaudePanelLanguage::English, FText::FromString(TEXT("English")));
+		}));
 	MenuBuilder.EndSection();
 
 	return MenuBuilder.MakeWidget();
@@ -529,7 +549,7 @@ namespace
 		{
 			return FText::Format(LOCTEXT("ConversationYesterday", "Ontem {0}"), FText::FromString(Time));
 		}
-		return FText::FromString(Local.ToString(TEXT("%d/%m %H:%M")));
+		return FText::FromString(Local.ToString(FClaudeLanguage::IsEnglish() ? TEXT("%Y-%m-%d %H:%M") : TEXT("%d/%m %H:%M")));
 	}
 
 	constexpr int32 MaxConversationsInMenu = 30;

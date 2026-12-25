@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "ClaudeApprovalDialog.h"
+#include "ClaudeLanguage.h"
 #include "UnrealClaudeModule.h"
 #include "UnrealClaudeSettings.h"
 #include "ClaudeTheme.h"
@@ -190,8 +191,15 @@ namespace
 		FText Scope;
 	};
 
-	const TCHAR* NotUndoableNote = TEXT("\n\nAtenção: esta ação altera arquivos no disco e não pode ser desfeita com Ctrl+Z.");
-	const TCHAR* UndoableNote = TEXT("\n\nVocê pode desfazer com Ctrl+Z depois que o Claude terminar a resposta.");
+	FString NotUndoableNote()
+	{
+		return CLAUDE_TEXT("NoteNotUndoable", "\n\nAtenção: esta ação altera arquivos no disco e não pode ser desfeita com Ctrl+Z.");
+	}
+
+	FString UndoableNote()
+	{
+		return CLAUDE_TEXT("NoteUndoable", "\n\nVocê pode desfazer com Ctrl+Z depois que o Claude terminar a resposta.");
+	}
 
 	FToolGate DescribeToolCall(const FString& ToolName, const TSharedRef<FJsonObject>& Params)
 	{
@@ -220,13 +228,14 @@ namespace
 			Gate.Scope = LOCTEXT("ScopeDeleteActors", "exclusão de atores");
 			if (Names.Num() > 0)
 			{
-				Gate.Details = FString::Printf(TEXT("Atores: %s"), *FString::Join(Names, TEXT(", ")));
+				Gate.Details = CLAUDE_TEXT("DetailActors", "Atores: {0}", FString::Join(Names, TEXT(", ")));
 			}
 			if (!ClassFilter.IsEmpty())
 			{
-				Gate.Details += FString::Printf(TEXT("%sTodos os atores da classe: %s"), Gate.Details.IsEmpty() ? TEXT("") : TEXT("\n"), *ClassFilter);
+				Gate.Details += (Gate.Details.IsEmpty() ? FString() : FString(TEXT("\n")))
+					+ CLAUDE_TEXT("DetailActorClass", "Todos os atores da classe: {0}", ClassFilter);
 			}
-			Gate.Details += UndoableNote;
+			Gate.Details += UndoableNote();
 		}
 		else if (ToolName == TEXT("asset"))
 		{
@@ -236,12 +245,12 @@ namespace
 			if (Operation == TEXT("delete"))
 			{
 				Gate.Headline = LOCTEXT("ApproveAssetDelete", "O Claude quer excluir um asset do projeto.");
-				Gate.Details = FString::Printf(TEXT("Asset: %s%s"), *AssetPath, NotUndoableNote);
+				Gate.Details = FString::Printf(TEXT("Asset: %s%s"), *AssetPath, *NotUndoableNote());
 			}
 			else if (Operation == TEXT("rename"))
 			{
 				Gate.Headline = LOCTEXT("ApproveAssetRename", "O Claude quer renomear um asset.");
-				Gate.Details = FString::Printf(TEXT("Asset: %s\nNovo nome: %s%s"), *AssetPath, *GetString(Params, TEXT("new_name")), NotUndoableNote);
+				Gate.Details = CLAUDE_TEXT("DetailRename", "Asset: {0}\nNovo nome: {1}", AssetPath, GetString(Params, TEXT("new_name"))) + NotUndoableNote();
 			}
 			else if (Operation == TEXT("move"))
 			{
@@ -251,22 +260,22 @@ namespace
 				{
 					Destination = GetString(Params, TEXT("destination_path"));
 				}
-				Gate.Details = FString::Printf(TEXT("Asset: %s\nDestino: %s%s"), *AssetPath, *Destination, NotUndoableNote);
+				Gate.Details = CLAUDE_TEXT("DetailMove", "Asset: {0}\nDestino: {1}", AssetPath, Destination) + NotUndoableNote();
 			}
 			else if (Operation == TEXT("reimport"))
 			{
 				Gate.Headline = LOCTEXT("ApproveAssetReimport", "O Claude quer reimportar um asset do arquivo de origem.");
-				Gate.Details = FString::Printf(TEXT("Asset: %s%s"), *AssetPath, NotUndoableNote);
+				Gate.Details = FString::Printf(TEXT("Asset: %s%s"), *AssetPath, *NotUndoableNote());
 			}
 			else if (Operation == TEXT("set_asset_property"))
 			{
 				Gate.Headline = LOCTEXT("ApproveAssetProperty", "O Claude quer alterar uma propriedade de um asset.");
-				Gate.Details = FString::Printf(TEXT("Asset: %s\nPropriedade: %s"), *AssetPath, *GetString(Params, TEXT("property")));
+				Gate.Details = CLAUDE_TEXT("DetailProperty", "Asset: {0}\nPropriedade: {1}", AssetPath, GetString(Params, TEXT("property")));
 				bool bSave = true;
 				Params->TryGetBoolField(TEXT("save"), bSave);
 				Gate.Details += bSave
-					? TEXT("\n\nO asset será salvo no disco em seguida.")
-					: UndoableNote;
+					? CLAUDE_TEXT("NoteAssetSaved", "\n\nO asset será salvo no disco em seguida.")
+					: UndoableNote();
 			}
 
 			if (!Gate.Details.IsEmpty())
@@ -281,14 +290,14 @@ namespace
 			if (Operation == TEXT("set_material_parameters"))
 			{
 				Gate.Headline = LOCTEXT("ApproveMaterialParams", "O Claude quer alterar parâmetros de um Material Instance.");
-				Gate.Details = FString::Printf(TEXT("Asset: %s\nA alteração vale para todos os atores que usam este material.%s"),
-					*GetString(Params, TEXT("material_instance_path")), UndoableNote);
+				Gate.Details = CLAUDE_TEXT("DetailMaterialParams", "Asset: {0}\nA alteração vale para todos os atores que usam este material.",
+					GetString(Params, TEXT("material_instance_path"))) + UndoableNote();
 			}
 			else if (Operation == TEXT("set_skeletal_mesh_material"))
 			{
 				Gate.Headline = LOCTEXT("ApproveSkeletalMaterial", "O Claude quer trocar um material de um Skeletal Mesh.");
-				Gate.Details = FString::Printf(TEXT("Skeletal Mesh: %s\nNovo material: %s\nA alteração vale para todos os atores que usam este mesh.%s"),
-					*GetString(Params, TEXT("skeletal_mesh_path")), *GetString(Params, TEXT("material_path")), UndoableNote);
+				Gate.Details = CLAUDE_TEXT("DetailMeshMaterial", "Skeletal Mesh: {0}\nNovo material: {1}\nA alteração vale para todos os atores que usam este mesh.",
+					GetString(Params, TEXT("skeletal_mesh_path")), GetString(Params, TEXT("material_path"))) + UndoableNote();
 			}
 
 			if (!Gate.Details.IsEmpty())
@@ -319,7 +328,7 @@ bool FClaudeApprovalDialog::Request(const FRequest& Request)
 	FString Preview = Request.Preview;
 	if (Preview.Len() > MaxPreviewLength)
 	{
-		Preview = Preview.Left(MaxPreviewLength) + TEXT("\n\n... (cortado)");
+		Preview = Preview.Left(MaxPreviewLength) + CLAUDE_TEXT("PreviewCut", "\n\n... (cortado)");
 	}
 
 	// Closing the window with the X counts as "Negar"
@@ -519,7 +528,7 @@ bool FClaudeApprovalDialog::ApproveCliTool(const FString& ToolName, const TShare
 		const FString Description = GetInputString(ToolInput, TEXT("description"));
 		ApprovalRequest.Headline = LOCTEXT("ApproveBashHeadline", "O Claude quer executar um comando no terminal.");
 		ApprovalRequest.Details = Description.IsEmpty()
-			? FString(TEXT("O comando roda na pasta do projeto e pode alterar arquivos."))
+			? CLAUDE_TEXT("DetailBash", "O comando roda na pasta do projeto e pode alterar arquivos.")
 			: Description;
 		ApprovalRequest.Preview = GetInputString(ToolInput, TEXT("command"));
 		ApprovalRequest.SessionKey = TEXT("cli.bash");
@@ -546,13 +555,13 @@ bool FClaudeApprovalDialog::ApproveCliTool(const FString& ToolName, const TShare
 		if (!bNotebook && FClaudeFileDiff::BuildPreview(ToolName, ToolInput, *Diff, DiffError))
 		{
 			ApprovalRequest.Diff = Diff;
-			ApprovalRequest.Details = FString::Printf(TEXT("%s    +%d  −%d linhas"), *Path, Diff->AddedCount, Diff->RemovedCount);
+			ApprovalRequest.Details = CLAUDE_TEXT("DetailDiff", "{0}    +{1}  −{2} linhas", Path, Diff->AddedCount, Diff->RemovedCount);
 			ApprovalRequest.AllowLabel = LOCTEXT("ApplyEdit", "Aplicar");
 			ApprovalRequest.DenyLabel = LOCTEXT("DiscardEdit", "Descartar");
 		}
 		else if (!bNotebook)
 		{
-			ApprovalRequest.Details += FString::Printf(TEXT("\n\nPrévia de diff indisponível: %s."), *DiffError);
+			ApprovalRequest.Details += CLAUDE_TEXT("DiffUnavailable", "\n\nPrévia de diff indisponível: {0}.", DiffError);
 		}
 
 		if (!ApprovalRequest.Diff.IsValid())
@@ -563,8 +572,8 @@ bool FClaudeApprovalDialog::ApproveCliTool(const FString& ToolName, const TShare
 			}
 			else if (ToolName == TEXT("Edit"))
 			{
-				ApprovalRequest.Preview = FString::Printf(TEXT("--- trocar:\n%s\n\n+++ por:\n%s"),
-					*GetInputString(ToolInput, TEXT("old_string")), *GetInputString(ToolInput, TEXT("new_string")));
+				ApprovalRequest.Preview = CLAUDE_TEXT("RawEdit", "--- trocar:\n{0}\n\n+++ por:\n{1}",
+					GetInputString(ToolInput, TEXT("old_string")), GetInputString(ToolInput, TEXT("new_string")));
 			}
 			else if (ToolName == TEXT("MultiEdit"))
 			{
@@ -574,8 +583,8 @@ bool FClaudeApprovalDialog::ApproveCliTool(const FString& ToolName, const TShare
 					for (const TSharedPtr<FJsonValue>& Edit : *Edits)
 					{
 						const TSharedPtr<FJsonObject> EditObj = Edit.IsValid() ? Edit->AsObject() : nullptr;
-						ApprovalRequest.Preview += FString::Printf(TEXT("--- trocar:\n%s\n\n+++ por:\n%s\n\n"),
-							*GetInputString(EditObj, TEXT("old_string")), *GetInputString(EditObj, TEXT("new_string")));
+						ApprovalRequest.Preview += CLAUDE_TEXT("RawEdit", "--- trocar:\n{0}\n\n+++ por:\n{1}",
+							GetInputString(EditObj, TEXT("old_string")), GetInputString(EditObj, TEXT("new_string"))) + TEXT("\n\n");
 					}
 				}
 			}

@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Engine/DeveloperSettings.h"
 #include "Engine/EngineTypes.h"
+#include "ClaudeLanguage.h"
 #include "UnrealClaudeSettings.generated.h"
 
 /**
@@ -120,6 +121,13 @@ public:
 	UUnrealClaudeUserSettings() = default;
 
 	/**
+	 * Language of the plugin's own texts (chat panel, menus, dialogs, help). Applied right away.
+	 * It doesn't change the editor's language or the language Claude replies in.
+	 */
+	UPROPERTY(EditAnywhere, Config, Category="Panel", meta=(DisplayName="Panel language (Idioma do painel)"))
+	EClaudePanelLanguage PanelLanguage = EClaudePanelLanguage::Portuguese;
+
+	/**
 	 * Claude Code CLI to run (claude.exe / claude.cmd / claude). Empty: found automatically in the
 	 * native installer and npm locations and on the PATH. Use it when the CLI is installed somewhere else.
 	 */
@@ -144,5 +152,6 @@ public:
 
 #if WITH_EDITOR
 	virtual FText GetSectionText() const override { return NSLOCTEXT("UnrealClaude", "UserSettingsSectionText", "Unreal Claude (Local)"); }
+	virtual void PostEditChangeProperty(FPropertyChangedEvent& PropertyChangedEvent) override;
 #endif
 };

@@ -212,7 +212,7 @@ void FClaudeCodeRunnerParseSpec::Define()
 			AddExpectedError(TEXT("Detected refusal in result event"), EAutomationExpectedErrorFlags::Contains, 1);
 			const FString Output = Runner.ParseStreamJsonOutput(
 				TEXT("{\"type\":\"result\",\"stop_reason\":\"refusal\",\"result\":\"texto\"}\n"));
-			TestTrue(TEXT("refusal message"), Output.Contains(TEXT("refused")));
+			TestTrue(TEXT("refusal message"), Output.Contains(TEXT("recusada")));
 		});
 
 		It("returns an error message instead of raw output when nothing parses", [this]()
@@ -221,7 +221,7 @@ void FClaudeCodeRunnerParseSpec::Define()
 			AddExpectedError(TEXT("Failed to parse stream-json output"), EAutomationExpectedErrorFlags::Contains, 1);
 			AddExpectedError(TEXT("not json at all"), EAutomationExpectedErrorFlags::Contains, 1);
 			const FString Output = Runner.ParseStreamJsonOutput(TEXT("not json at all"));
-			TestTrue(TEXT("error message"), Output.StartsWith(TEXT("Error:")));
+			TestTrue(TEXT("error message"), Output.StartsWith(TEXT("Erro:")));
 		});
 	});
 }

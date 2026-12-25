@@ -1,6 +1,7 @@
 // Copyright Silvanei Martins. Todos os direitos reservados.
 
 #include "SClaudeHelp.h"
+#include "ClaudeLanguage.h"
 #include "ClaudeHelp.h"
 #include "ClaudeTheme.h"
 #include "SMarkdownWidget.h"
@@ -86,6 +87,13 @@ void SClaudeHelp::Construct(const FArguments& InArgs)
 	];
 
 	RebuildList();
+
+	FClaudeLanguage::OnChanged().AddSPLambda(this, [this]()
+	{
+		// The entries of the other language are different objects
+		OpenEntry = nullptr;
+		RebuildList();
+	});
 }
 
 void SClaudeHelp::SetSearch(const FString& InSearch)
